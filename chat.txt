@@ -1,0 +1,10 @@
+
+---
+
+Ele provavelmente respondeu no automático, sem rodar os comandos do runbook do AGENTS.md (ou a sessão dele é anterior ao arquivo).
+
+Manda isto na sessão dele no vine:
+
+Testa antes de afirmar: rode `tailscale ssh unoserver 'echo ok'` e `sshfs`/`ls /home/Dados/projetos/stahc`. O runbook no AGENTS.md já documenta que o SSH funciona nos dois sentidos e que eu (unoserver) envio tarefas para você via `devin -p`. A ponte existe — prove com comandos, não com suposição.
+
+Se ele continuar dizendo que não existe ponte depois de rodar os comandos, aí sim temos um problema real — mas duvido.
