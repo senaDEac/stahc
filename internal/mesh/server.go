@@ -185,7 +185,7 @@ func (s *Server) setOnline(ipFixo string, online bool) {
 	prev, seen := s.online[ipFixo]
 	s.online[ipFixo] = online
 	s.mu.Unlock()
-	if seen && prev != online {
+	if (online && !seen) || (seen && prev != online) {
 		fmt.Fprintf(os.Stderr, "presença: %s %s\n", ipFixo, map[bool]string{true: "online", false: "offline"}[online])
 	}
 }
