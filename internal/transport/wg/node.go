@@ -86,24 +86,15 @@ func (n *Node) AddPeer(pubKeyB64, endpoint, allowedIP string, keepaliveSec int) 
 }
 
 // PublicKey retorna a chave pública WireGuard deste nó (base64).
+// Derivada da privada via X25519 — sem depender do IpcGet.
 func (n *Node) PublicKey() (string, error) {
-	// device não expõe pubkey diretamente; derivamos da privada
-	// via device.NewPrivateKey? API pública: usar IpcGet.
-	res, err := n.dev.IpcGet()
+	var basepoint [32]byte
+	basepoint[0] = 9
+	pub, err := curve25519.X25519(n.priv, basepoint[:])
 	if err != nil {
 		return "", err
 	}
-	for _, line := range splitLines(res) {
-		if len(line) > 13 && line[:13] == "public_key=" {
-			// IpcGet retorna hex; normalizamos para base64
-			raw, err := hex.DecodeString(line[13:])
-			if err != nil {
-				return "", err
-			}
-			return base64.StdEncoding.EncodeToString(raw), nil
-		}
-	}
-	return "", errors.New("public_key não encontrado no IpcGet")
+	return base64.StdEncoding.EncodeToString(pub), nil
 }
 
 var errNotSupported = errors.New("não suportado nesta plataforma")

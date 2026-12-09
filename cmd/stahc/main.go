@@ -418,6 +418,8 @@ func cmdSeed(args []string) error {
 		srv = mesh.NewServer(node, myIP, *meshPort, initial)
 		if pub, err := node.PublicKey(); err == nil {
 			srv.SetSelf(&pb.PeerInfo{WgPubkey: pub, IpFixo: myIP})
+		} else {
+			fmt.Fprintf(os.Stderr, "seed: public key WG: %v\n", err)
 		}
 		go srv.RunHeartbeat(*presence)
 		fmt.Fprintf(os.Stderr, "malha ouvindo em %s\n", ln.Addr())
