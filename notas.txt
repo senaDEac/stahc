@@ -1,0 +1,16 @@
+no relatorio-stahc.md
+voce colocou
+
+"
+Se o convite já foi resgatado → rejeição + honeypot (§3.2)."
+
+1) não sei de rejeitar logo de cara é a melhor coisa, gostaria de deixá-lo "solto" o suficiente para  registrar o que ele fez, aprender e se defender melhor, se o caso for rejeitar dar um aviso. 2) na segunda tentativa bloquear completametne por id ada placa mãe. 3)se for virtual machine ja é honey-pot direto. eventualmente, após saer das intenções,  aviso que nõa roda em virtual machine.
+
+O seed é o único registrador de resgates; membros existentes não emitem nem registram convites (apenas os dois seeds Matrix — §3.4).
+
+1) as máquina mae e pai vão ficar deligadas a maiot parte do tempo. 2)a extrutura não tem server, vice e unoserver vão propagar atualizações, cada uma para duas máquinas, os quais, propagarão para mais duas máquinas, cada uma... e sucessivamente.  3)todos re recurdos de gifs, sons, imagens, ou seja qualquer asset ficará nas máquinas espalhadas pela rede 
+
+
+Por que endpoint do seed? O novo peer precisa de um ponto de entrada confiável. O seed atua como “bootstrap node” — o equivalente ao tracker do BitTorrent, só que fechado.
+
+1) tudo deve ficar espalhado pelas máquinas.

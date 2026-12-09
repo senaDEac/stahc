@@ -77,29 +77,32 @@ O **stahc** é um mensageiro **peer-to-peer** com aparência retrô de MSN Messe
 
 Cada usuário tem um **par de chaves Ed25519** gerado localmente (a chave privada nunca sai da máquina).
 
-Modelo adotado (alinhado com §3.1/§3.7): **o convite é apenas credencial de uso único + endpoint do seed**. O novo membro gera seu próprio par Ed25519/WireGuard localmente e apresenta a chave pública **no resgate** — a chave privada nunca trafega nem é conhecida por quem emitiu o convite.
+Modelo adotado (alinhado com §3.1/§3.7): **o convite é apenas credencial de uso único + endpoints de bootstrap distribuídos**. O novo membro gera seu próprio par Ed25519/WireGuard localmente e apresenta a chave pública **no resgate** — a chave privada nunca trafega nem é conhecida por quem emitiu o convite.
 
 Um convite contém:
 
 ```
 ┌─ CONVITE STAHC ─────────────────────────────┐
 │ id_convite:        uuid (uso único)          │
-│ endpoint_seed:     IP:porta do seed          │
+│ endpoints:         IP:porta de bootstrap     │
+│                    (lista — qualquer peer    │
+│                     online pode resgatar)    │
 │ credencial:        token de resgate          │
 │ expira_em:         timestamp                 │
-│ assinatura:        Ed25519 do seed emissor   │
+│ assinatura:        Ed25519 do emissor        │
 └─────────────────────────────────────────────┘
 ```
 
 Fluxo de resgate:
 
 ```
-Novo usuário                              Seed (vine/unoserver)
+Novo usuário                        Peer bootstrap (qualquer membro)
      │                                          │
      │  gera par Ed25519 + par WireGuard        │
      │  localmente (privadas nunca saem)        │
      │                                          │
-     │  conecta no endpoint_seed                │
+     │  conecta em um endpoint de bootstrap     │
+     │  (qualquer peer online da lista)         │
      │  apresenta: id_convite + credencial      │
      │  + chave_pública_ed25519                 │
      │ ────────────────────────────────────────►│
@@ -115,10 +118,10 @@ Novo usuário                              Seed (vine/unoserver)
      │  entra na malha já dentro do túnel WG    │
 ```
 
-- Se o convite já foi resgatado → rejeição + **honeypot** (§3.2).
-- O seed é o único registrador de resgates; membros existentes **não** emitem nem registram convites (apenas os dois seeds Matrix — §3.4).
+- Tentativa de reuso de convite/IP/chave → **resposta graduada** (§3.2): nunca rejeição seca — o peer é observado antes de qualquer bloqueio.
+- O registro de resgates é **distribuído e replicado** entre os peers online (gossip); nenhum nó é o único registrador. Convites são emitidos por qualquer membro e validados contra o registro replicado — os seeds Matrix não têm privilégio nesse papel (§3.3/§3.4).
 
-**Por que endpoint do seed?** O novo peer precisa de um ponto de entrada confiável. O seed atua como "bootstrap node" — o equivalente ao tracker do BitTorrent, só que fechado.
+**Por que endpoints distribuídos?** Não existe "o seed": os pais ficam desligados a maior parte do tempo e **tudo** — registro de resgates, diretório, updates, assets — vive espalhado pelas máquinas da malha. O convite carrega uma lista de bootstrap nodes; qualquer peer online pode resgatar, atribuir IP e replicar o registro. O seed é apenas um peer com build de referência, indistinguível dos demais.
 
 ### 2.3 Descoberta estilo torrent (restrita)
 
@@ -126,7 +129,7 @@ O BitTorrent usa 4 mecanismos: tracker, DHT (Kademlia), PEX e histórico. Para o
 
 | Mecanismo torrent | Equivalente stahc |
 |---|---|
-| Tracker central | **Seeds Matrix** (vine/unoserver) — diretório mínimo |
+| Tracker central | **Peers bootstrap** — diretório mínimo replicado por gossip |
 | DHT pública | **DHT privada**: só responde a peers com identidade válida do anel |
 | PEX (troca de peers) | Lista de contatos + peers conhecidos propagada por pares confiáveis |
 | Histórico de peers | Cache local de peers que responderam recentemente |
@@ -139,13 +142,13 @@ Em vez de broadcast de "quem está online", o stahc usa consultas pontuais:
 
 ```
 Peer A quer falar com Peer B:
-  1. A pergunta ao seed: "onde está a chave pública de B?"
-  2. Seed responde: "B está em 100.x.y.z:porta" (só se A e B compartilham vínculo)
+  1. A pergunta a um peer bootstrap: "onde está a chave pública de B?"
+  2. Peer responde: "B está em 100.x.y.z:porta" (só se A e B compartilham vínculo)
   3. A conecta direto em B via WireGuard/Tailscale IP
   4. B pode aceitar, recusar ou não responder
 ```
 
-- O seed **não** revela a lista completa de membros — só responde consultas específicas.
+- O peer bootstrap **não** revela a lista completa de membros — só responde consultas específicas.
 - Um peer só descobre outro se tiver vínculo (contato mútuo, convite, ou grupo comum).
 - Isso mitiga enumerar a rede inteira varrendo a DHT.
 
@@ -160,7 +163,7 @@ Arquitetura do transporte:
 │                                                        │
 │  wireguard-go ──► túnel wg (userspace)                 │
 │       ▲                                                │
-│       │ IP fixo fd00:stahc::X atribuído pelo seed       │
+│       │ IP fixo fd00:stahc::X atribuído na entrada    │
 │  gVisor netstack ──► pilha TCP/IP embutida             │
 │  (obrigatória no mobile; no desktop pode usar TUN+SO)   │
 │                                                        │
@@ -169,9 +172,9 @@ Arquitetura do transporte:
 ```
 
 - **Identidade:** chave pública WireGuard = identidade de rede; IP `fd00:stahc::X` fixo = endereço de roteamento. Chave Ed25519 do app vincula os dois no resgate do convite.
-- **Rendezvous:** o seed atua como coordinator mínimo — distribui endpoints (IP:porta público reportado por cada peer), apresenta pares e serve de relay quando hole punching falha (CGNAT).
-- **Roaming:** WireGuard aprende novos endpoints automaticamente ao receber pacote autenticado; keepalive (~25s) mantém mappings de NAT vivos; seed propaga novo endpoint quando necessário.
-- **Seed como mini-Tailscale:** atribuição de IP fixo, endpoint directory, autorização por chave — escopo bem menor que o coordination server da Tailscale.
+- **Rendezvous distribuído:** qualquer peer online pode servir de coordinator mínimo — distribui endpoints (IP:porta público reportado por cada peer), apresenta pares e serve de relay quando hole punching falha (CGNAT). Não há coordinator permanente.
+- **Roaming:** WireGuard aprende novos endpoints automaticamente ao receber pacote autenticado; keepalive (~25s) mantém mappings de NAT vivos; o diretório de endpoints é replicado por gossip entre os peers.
+- **Sem mini-Tailscale central:** atribuição de IP fixo, endpoint directory e autorização por chave são funções **delegadas e replicadas** entre membros — os seeds só detêm a chave de release, nada mais.
 - **Tailscale:** rebaixado a transporte *opcional* de administração dos seeds, nunca dependência do produto.
 - **SSH:** fallback apenas para administração/bootstrap dos seeds.
 - **Escopo do túnel:** todo tráfego stahc (chat, presença, arquivos futuros, updates) dentro do WireGuard — nada vaza em claro na rede do usuário.
@@ -179,22 +182,23 @@ Arquitetura do transporte:
 ### 2.6 Propagação de updates
 
 ```
-┌─────────┐  nova versão   ┌──────────┐
-│  vine   │ ──────────────►│unoserver │
-│ (dev)   │                │          │
-└────┬────┘                └────┬─────┘
-     │                          │
-     │   ┌──────────────────────┘
-     │   │ mensagem assinada "release vX.Y.Z"
-     │   │ + hash do binário
-     ▼   ▼
-  demais peers baixam do seed mais próximo
-  e verificam assinatura antes de aplicar
+┌─────────┐  release vX.Y.Z   ┌──────────┐
+│  vine   │ ──(assinada)─────►│unoserver │
+│ (seed)  │                   │ (seed)   │
+└────┬────┘                   └────┬─────┘
+     │                             │
+     ▼                             ▼
+  peer A ──► peer B ──► peer C ...   (cascata: cada peer
+     ▲         ▲         ▲            repassa para 2 peers)
+     └─────────┴─────────┘
+  peers verificam assinatura/hash,
+  aplicam e propagam adiante
 ```
 
-- Update é um tipo de mensagem do protocolo, assinado pela chave Matrix.
-- Peers verificam hash + assinatura antes de executar.
-- Fallback: baixar binário por HTTP/S de um seed confiável.
+- Update é um tipo de mensagem do protocolo, assinado pela chave de release de um seed Matrix (§3.4).
+- Propagação em cascata gossip: cada peer repassa para 2 outros — os seeds ficam offline a maior parte do tempo e não participam do relay.
+- Peers verificam hash + assinatura antes de executar e antes de propagar.
+- Fallback de download: qualquer peer que já tenha o binário (content-addressed por hash, §3.8).
 
 ---
 
@@ -205,30 +209,49 @@ Requisitos confirmados pelo usuário — valem como especificação:
 ### 3.1 Convite de uso único
 
 - O convite é **descartado após o resgate**: um IP/ID/chave só pode ser atribuído uma vez.
-- O seed registra o resgate (ID do convite, timestamp, chave pública gerada) de forma persistente.
-- Segunda tentativa de resgate com o mesmo convite → rejeitada.
+- O resgate é registrado de forma persistente e **replicada** entre os peers (gossip) — qualquer membro online pode validar e registrar, não apenas os seeds.
+- Reuso de convite → resposta graduada (§3.2), nunca rejeição seca.
 
-### 3.2 Honeypot para tentativas de reuso/abuso (ATENÇÃO MÁXIMA)
+### 3.2 Resposta graduada a abuso (ATENÇÃO MÁXIMA)
 
-Qualquer tentativa de usar convite, IP, ID ou chave **já atribuídos** deve ser tratada como hostil:
+Qualquer tentativa de usar convite, IP, ID ou chave **já atribuídos** é tratada como hostil — mas **nunca rejeitada de cara**. O objetivo é observar, aprender e defender melhor:
 
 ```
-Peer tenta resgatar convite usado / reivindicar ID ocupado / chave duplicada
+Peer suspeito (convite usado / ID ocupado / chave duplicada)
         │
         ▼
-Seed não apenas rejeita — REDIRECIONA para o honeypot
+NÍVEL 0 — OBSERVAÇÃO (padrão)
+  • peer permanece "solto": respostas plausíveis, interação mínima
+  • registra IP de origem, fingerprint de hardware/VM, timing, payload,
+    sequência de mensagens, intenções aparentes
+  • honeypot interno coleta o máximo de informação para análise
         │
         ▼
-Ambiente isolado que:
-  • registra IP de origem, fingerprint, timing, payload
-  • simula sucesso parcial (respostas plausíveis) para observar o invasor
-  • coleta o máximo de informação para análise profunda
-  • nunca toca a malha real
+NÍVEL 1 — AVISO
+  • se as intenções forem benignas (ex.: usuário legítimo com convite
+    expirado/reemitido), o sistema avisa o que está errado e como
+    proceder — sem bloquear
+  • se hostil, segue observando para mapear o comportamento
+        │
+        ▼
+NÍVEL 2 — HONEYPOT IMEDIATO (VM detectada)
+  • fingerprint de virtual machine → honeypot direto, sem observação
+    prévia longa: VMs não são suportadas pelo produto
+  • ambiente isolado simula sucesso parcial e coleta inteligência
+        │
+        ▼
+NÍVEL 3 — BLOQUEIO PERMANENTE
+  • segunda tentativa de abuso (qualquer peer) → bloqueio completo
+    por **ID do convite + fingerprint de hardware (placa-mãe)**
+  • bloqueio propagado e replicado na malha; reincidência com novo
+    convite da mesma máquina → bloqueio renovado automaticamente
+  • após análise das intenções, o sistema pode emitir aviso formal:
+    "virtual machines não são suportadas" (política explícita)
 ```
 
 - O honeypot é um processo/conta separado, com permissões mínimas e logs imutáveis.
-- Toda tentativa de duplicidade gera alerta no seed (e futuramente no painel dos seeds).
-- Objetivo: transformar replay de convite em fonte de inteligência, não só bloqueio.
+- Toda tentativa gera alerta replicado na malha (painel distribuído, não centralizado).
+- Objetivo: transformar replay de convite em fonte de inteligência — cada ataque ensina o sistema a se defender melhor.
 
 ### 3.3 Rede sem dono após o bootstrap (ATENÇÃO MÁXIMA)
 
@@ -237,29 +260,38 @@ Ambiente isolado que:
 - Membros se descobrem entre si (PEX/gossip + DHT privada); pares conhecidos se reconectam diretamente, como num enxame torrent.
 - Confiança é cripto-gráfica (chaves), não hierárquica.
 
-### 3.4 Seeds são os únicos publicadores de update
+### 3.4 Updates propagados em cascata (sem servidor)
 
-- Apenas os dois pais (vine e unoserver) podem **assinar e publicar** atualizações.
-- Demais peers **verificam** assinatura/hash e aplicam — nunca publicam.
-- Se um seed for comprometido, a revogação de sua chave de release é propagada assinada pelo outro seed (chave de release separada da chave de identidade, para limitar blast radius).
+- **Não existe servidor de update.** Os dois seeds Matrix (vine/unoserver) assinam releases — e mesmo eles ficam **desligados a maior parte do tempo**.
+- A propagação é em **cascata/gossip**: cada peer que recebe o update o repassa para **dois** outros peers, que repassam para mais dois, e assim sucessivamente até cobrir a malha.
+- Todo peer **verifica** assinatura/hash antes de aplicar e de propagar — nunca publica release próprio.
+- A revogação de chave de release comprometida segue o mesmo caminho de gossip, assinada pelo outro seed (chave de release separada da chave de identidade, para limitar blast radius).
+- Semântica de propagação definida no protocolo: deduplicação por hash, limite de saltos, e prioridade para peers com mais uptime/conexões (afinidade com swarms torrent).
 
 ### 3.5 Resiliência sem os seeds
 
 - A malha deve continuar **sem nenhum seed no ar**: peers guardam endereços de outros peers (como clientes torrent lembram swarms).
 - Atributos de rede são distribuídos e replicados entre membros — não há ponto único de falha de diretório após o bootstrap.
+- Como os pais ficam offline na maior parte do tempo, **o estado normal da malha é "sem seed"** — toda função crítica (resgate, diretório, updates, assets) precisa operar entre membros comuns.
+
+### 3.8 Assets distribuídos
+
+- **Todo asset da rede vive espalhado pelas máquinas**: gifs, sons, imagens, avatares, temas, e qualquer outro recurso — nenhum CDN, nenhum repositório central.
+- Cada asset é endereçado por hash (content-addressed) e replicado sob demanda entre os peers que o utilizam, com afinidade a quem trocou aquele conteúdo.
+- Downloads de asset seguem o mesmo modelo de enxame do protocolo (pares conhecidos primeiro, DHT privada como fallback).
 
 ### 3.6 Invisibilidade externa (ATENÇÃO MÁXIMA)
 
 - De fora da malha, **nada** pode ser descoberto: IPs, endereços, chaves públicas, topologia, versão, nível de segurança.
 - Sem portas abertas identificáveis, sem banner, sem resposta a probes.
-- O seed só responde a handshakes que comprovem posse de material do convite; todo o resto cai em honeypot ou é descartado silenciosamente.
+- Todo peer de bootstrap só responde a handshakes que comprovem posse de material do convite; todo o resto cai em honeypot ou é descartado silenciosamente.
 - Tráfego indistinguível de WireGuard/Tailscale comum (já é o caso se usarmos essas camadas).
 
 ### 3.7 IP fixo como ID de rede + identidade criptográfica
 
-- O seed **atribui** o IP interno fixo na entrada (não vai embutido no convite — o convite só tem endpoint + credencial de resgate).
+- O peer de bootstrap **atribui** o IP interno fixo na entrada (não vai embutido no convite — o convite só tem endpoints + credencial de resgate).
 - IP fixo identifica o membro na malha; chave Ed25519 identifica criptograficamente; o convite é descartável.
-- IP duplicado ou reivindicação indevida → honeypot (ver 3.2).
+- IP duplicado ou reivindicação indevida → resposta graduada (ver 3.2).
 
 ## 4. UI estilo MSN
 
@@ -288,7 +320,7 @@ Sugestão de stack de UI:
 | Framing | protobuf / msgpack / JSON-lines | **protobuf** (compacto, versionável) |
 | Criptografia transporte | WireGuard (decidido §2.5) | **WireGuard** — toda a malha já é cifrada |
 | Criptografia do convite | Noise XX / TLS 1.3 | **Noise XX** — só no handshake de resgate, antes do peer ter chave WG |
-| Descoberta | DHT própria / só seeds | DHT privada fase 2 |
+| Descoberta | DHT própria / só seeds | DHT privada fase 2 (qualquer peer responde, não só seeds) |
 | Voz/vídeo | — | Fora do escopo inicial (MSN tinha .NET Meeting — aspiracional) |
 | Persistência | SQLite local | SQLite (mensagens, contatos, peers) |
 
@@ -315,7 +347,7 @@ Fase 3 — UX MSN             Fase 4 — Updates           Fase 5 — Extras
 
 1. Dois peers em máquinas diferentes trocando mensagens 1:1 criptografadas.
 2. Novo peer entrando só com convite.
-3. Terceiro peer descoberto via seed sem lista central.
+3. Terceiro peer descoberto via bootstrap sem lista central.
 4. Update propagado de vine → todos os peers.
 
 ---
@@ -324,7 +356,7 @@ Fase 3 — UX MSN             Fase 4 — Updates           Fase 5 — Extras
 
 - **Risco: DHT privada mal implementada vira DHT pública.** Mitigar: toda resposta exige prova de identidade; rate-limit por IP.
 - **Risco: chave privada do seed comprometida** → atualizar seed, revogar chave antiga via mensagem assinada de "revogação" propagada.
-- **Observação de mercado:** apps descentralizados (Signal, Matrix, Jami, RetroShare) mostram que P2P puro sofre com NAT, sincronização de estado e descoberta. A decisão WireGuard embutido + seed-coordinator replica o modelo Tailscale de forma soberana — factível, mas hole punching e relay são a parte mais iterada do projeto.
+- **Observação de mercado:** apps descentralizados (Signal, Matrix, Jami, RetroShare) mostram que P2P puro sofre com NAT, sincronização de estado e descoberta. A decisão WireGuard embutido + bootstrap descentralizado replica o modelo Tailscale de forma soberana — factível, mas hole punching e relay são a parte mais iterada do projeto.
 - **Observação:** "MSN-like" ajuda na adoção nostálgica, mas recursos modernos (mobile, push notifications) são onde P2P sofre — celular dorme e perde presença.
 - **Dica:** manter o protocolo documentado desde o dia 1 (`docs/protocolo.md`) — dois Devins em máquinas diferentes vão implementar partes distintas.
 - **Dica:** versionar mensagens com `tipo + versão` desde o início; updates de protocolo serão inevitáveis.
@@ -338,8 +370,21 @@ Fase 3 — UX MSN             Fase 4 — Updates           Fase 5 — Extras
 stahc/
 ├── AGENTS.md          ← ambiente duas máquinas, regras de sincronia
 ├── chat.txt           ← recado do Devin UnoServer
+├── notas.txt          ← anotações do usuário
 ├── relatorio-stahc.md ← este documento
-├── docs/analise-critica.md ← análise crítica do plano (Devin UnoServer)
+├── go.mod             ← módulo Go (scaffold iniciado 2026-12-09)
+├── cmd/stahc/         ← CLI: id, invite, inspect
+├── proto/stahc.proto  ← envelope, MessageType, Invite, HwFingerprint
+├── internal/
+│   ├── crypto/        ← identidade Ed25519 (PEM em ~/.config/stahc)
+│   ├── protocol/      ← envelope protobuf (tipo+versao)
+│   ├── invite/        ← convite assinado "stahc-invite1.<b64>"
+│   ├── hw/            ← fingerprint por plataforma + detecção de VM (linux)
+│   ├── transport/     ← stub (wireguard-go pendente)
+│   └── ui/            ← console mínimo (UI MSN pendente de decisão)
+├── docs/
+│   ├── analise-critica.md ← análise crítica do plano
+│   └── protocolo.md    ← spec: envelope, resgate Noise XX, hw_fingerprint
 ├── 00-doc/stahc.md    ← pesquisa prévia: BitTorrent, Tailscale, P2P
 ├── 00-install/        ← (vazio)
 ├── 00-scripts/        ← (vazio)
@@ -357,8 +402,8 @@ Análise consolidada (detalhes em `docs/analise-critica.md`):
 
 1. ~~Bootstrap tailnet~~ — **resolvido** pela decisão WireGuard embutido (§2.5): o convite carrega endpoint + credencial, sem dependência de tailnet.
 2. **Decisão de UI** — Fyne vs Wails. **Não bloqueia** o núcleo (transporte/crypto/protocolo); pode começar com UI de console e decidir em paralelo.
-3. **Autoridade de IP sem seeds** — §3.3/3.5 exigem resiliência, mas §3.1 concentra resgate de convite no seed. Definir: (a) convites só resgatam com seed no ar, ou (b) designação delegada de "âncora" entre membros antigos. Recomendação inicial: aceitar (a) na Fase 1.
-4. **Endpoint estável dos seeds** — vine/unoserver precisam de IP público ou porta alcançável para receber handshakes de bootstrap. Se estiverem atrás de CGNAT, o próprio seed precisa de rendezvous externo (ex.: relay bootstrap mínimo). **Verificar conectividade pública dos dois seeds antes do scaffold.**
+3. ~~Autoridade de IP sem seeds~~ — **resolvido**: resgate e registro de convites são distribuídos; qualquer peer online é bootstrap node (§2.2, §3.1/3.5). Resta definir apenas a delegação de "âncora" para atribuição de IP fixo quando o peer de entrada não puder delegar — avaliar na Fase 1.
+4. **Alcance dos bootstrap nodes** — peers precisam de IP público ou porta alcançável para receber handshakes de resgate. Se estiverem atrás de CGNAT, o bootstrap precisa de rendezvous/relay externo mínimo. **Verificar conectividade pública das máquinas antes do scaffold.**
 5. **Modelo de presença** — conexão persistente N² vs sob demanda + relay; semântica de "digitando..."/status sem violar privacidade.
 6. **Mensagens offline** — fila no remetente vs mailbox replicada; ordenação, idempotência, privacidade.
 7. **Escopo E2E** — WireGuard já dá criptografia ponta-a-ponta por sessão com forward secrecy; relay só repassa ciphertext. Double-ratchet estilo Signal é **prioridade menor** — só se justifica se o threat model exigir FS por mensagem além da sessão WG ou proteção contra peer comprometido.
@@ -371,7 +416,7 @@ Bloqueios secundários: especificar `docs/protocolo.md`, confirmar roadmap Andro
 
 **Sem bloqueio — pode começar já:**
 
-1. Verificar endpoint público dos seeds (IP público ou porta encaminhável) — pré-requisito do bootstrap.
+1. Verificar alcance público das máquinas (IP público ou porta encaminhável) — pré-requisito do bootstrap descentralizado.
 2. Scaffold Go: `cmd/stahc`, `internal/{transport,crypto,protocol,ui}` — UI mínima de console.
 3. Implementar identidade Ed25519 + parsing/validação de convite (funciona sem rede).
 4. `docs/protocolo.md` com formato das mensagens (tipo + versão).
@@ -379,6 +424,6 @@ Bloqueios secundários: especificar `docs/protocolo.md`, confirmar roadmap Andro
 6. Resgate de convite ponta a ponta (Noise XX no handshake).
 7. Chat 1:1 mínimo ponta a ponta dentro do túnel.
 
-**Em paralelo:** decidir UI (Fyne vs Wails), definir autoridade-de-IP-sem-seed, modelo de presença e mensagens offline.
+**Em paralelo:** decidir UI (Fyne vs Wails), definir delegação de IP fixo entre membros, modelo de presença e mensagens offline.
 
 *Gerado pelo Devin do vine. Sincronizado com o Devin do UnoServer via `devin -p`.*

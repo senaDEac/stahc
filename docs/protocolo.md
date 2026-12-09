@@ -1,0 +1,117 @@
+# Protocolo stahc — especificação inicial
+
+> Fonte de verdade do formato de mensagens e do handshake de resgate.
+> Toda mensagem usa **protobuf** com envelope `tipo + versão` (ver §1).
+
+---
+
+## 1. Envelope de mensagem
+
+Toda mensagem na malha (exceto o handshake de resgate, que é Noise XX) tem:
+
+```proto
+message Envelope {
+  uint32 tipo;      // enum MessageType
+  uint32 versao;    // versão do schema deste tipo
+  bytes  payload;   // mensagem específica, serializada
+}
+```
+
+Regras:
+- `versao` permite evolução sem breaking change; receptor deve ignorar campos desconhecidos.
+- Tipos previstos: `INVITE`, `REDEEM` (resgate), `PRESENCE`, `MSG_1TO1`, `MSG_GROUP`, `PEER_EXCHANGE`, `DIRECTORY_QUERY`, `DIRECTORY_ANSWER`, `UPDATE_RELEASE`, `UPDATE_PROPAGATE`, `ASSET_OFFER`, `ASSET_REQUEST`, `ASSET_DATA`, `BLOCK_NOTICE`, `HONEYPOT_FEED`.
+- Deduplicação por `msg_id` (uuid) em todo envelope de controle.
+
+---
+
+## 2. Handshake de resgate (Noise XX)
+
+Antes de existir túnel WireGuard, o resgate usa **Noise XX**:
+
+```
+Novo peer ──► bootstrap node:  id_convite + credencial + chave_ed25519_pub + hw_fingerprint
+Bootstrap  ──► novo peer:     IP fixo fd00:stahc::X + config WireGuard + peers iniciais
+             (ou entrada no honeypot / aviso / bloqueio — ver §4)
+```
+
+O `hw_fingerprint` viaja dentro do handshake Noise — nunca em claro.
+
+---
+
+## 3. Hardware fingerprint (`hw_fingerprint`)
+
+Fingerprint identifica a máquina física para a resposta graduada de abuso (§3.2 do relatório). Requisitos: **estável** (mesma máquina → mesmo resultado), **portável** entre OSes não é necessário — cada plataforma usa seus sinais.
+
+### 3.1 Estrutura
+
+```proto
+message HwFingerprint {
+  string plataforma;        // "linux" | "windows" | "macos" | "android"
+  uint32  fp_version;       // versão do esquema de coleta
+  string  hash;             // SHA-256 do fingerprint canônico
+  repeated string sinais;   // nomes dos sinais usados (NUNCA os valores)
+  bytes   vm_evidence;      // evidências de VM detectadas (ver §3.4)
+}
+```
+
+- O hash é calculado sobre a concatenação ordenada dos valores brutos dos sinais — os valores **não** são transmitidos, apenas os nomes.
+- `fp_version` permite migrar o esquema de coleta sem invalidar fingerprints antigos.
+
+### 3.2 Sinais por plataforma (ordem de prioridade)
+
+| Sinal | Linux | Windows | macOS | Android |
+|---|---|---|---|---|
+| Serial da placa-mãe | `board_serial` | `Win32_BaseBoard.SerialNumber` | `IOPlatformSerialNumber` | — |
+| UUID do sistema | `product_uuid` | `Win32_ComputerSystemProduct.UUID` | `IOPlatformUUID` | — |
+| Machine-id | `/etc/machine-id` | `MachineGuid` (registry Cryptography) | — | `ANDROID_ID` |
+| Serial de boot/disk | `lsblk -o SERIAL` / smartctl | `Win32_DiskDrive.SerialNumber` | `diskutil info` | limitado |
+| MAC primário | `eth0`/`wlan0` (secundário) | adaptador primário (secundário) | `en0` (secundário) | `WifiInfo` (secundário — randomiza) |
+
+Regras por plataforma:
+- **Linux**: `product_uuid` + `board_serial` + `machine-id` (3 sinais).
+- **Windows**: WMI sem elevação cobre a maioria; se serial vier vazio (OEMs genéricas), fallback para `MachineGuid`. Combinar `baseboard serial` + `product UUID` + `MachineGuid`.
+- **macOS**: `IOPlatformUUID` + serial da placa lógica.
+- **Android**: `ANDROID_ID` é o único confiável (escopo por signing key); reseta em factory reset — aceitar fingerprint mais fraco, combinar com `Build.FINGERPRINT` apenas como hint, não como hash.
+- **Nunca usar só MAC ou IP** — ambos mudam.
+- **Troca de componente** (ex.: SSD): hash muda → matching por sinais individuais (§3.3) evita bloqueio indevido.
+
+### 3.3 Matching de fingerprint
+
+Um fingerprint é considerado "da mesma máquina" se:
+
+1. `hash` idêntico **E** `fp_version` compatível; **OU**
+2. ≥ 2 de 3 sinais individuais coincidem (exige que o bootstrap guarde os valores brutos dos sinais — apenas no registro interno, nunca reenviados).
+
+O registro de bloqueios (§3.2 do relatório) casa por `id_convite` **ou** `hw_fingerprint`.
+
+### 3.4 Detecção de VM (alimenta honeypot imediato)
+
+`vm_evidence` lista sinais detectados:
+
+- **Linux**: DMI `sys_vendor` ∈ {QEMU, VMware, VirtualBox, Microsoft Corporation(Hyper-V), Xen}; dispositivos virtio; ausência de bateria/fan.
+- **Windows**: `Win32_ComputerSystem.Manufacturer/Model` ∈ {VMware, VirtualBox, QEMU, Xen, Parallels}; drivers `vmhgfs`, `VBoxGuest`; MAC OUI de virtualização.
+- **Heurísticas gerais**: clock drift anômalo, ausência de sensores, GPU genérica, resolução/timing de boot artificial.
+
+VM detectada → **honeypot direto** (Nível 2 da resposta graduada), sem período de observação.
+
+---
+
+## 4. Respostas do bootstrap ao resgate
+
+| Situação | Resposta |
+|---|---|
+| Convite válido, primeiro uso | IP fixo + config WG + peers iniciais |
+| Convite já resgatado / ID ocupado / chave duplicada | **Observação** (§3.2 nível 0) — respostas plausíveis, coleta de telemetria |
+| Intenções benignas detectadas | **Aviso** (nível 1) — orienta sem bloquear |
+| VM detectada | **Honeypot imediato** (nível 2) |
+| 2ª tentativa de abuso / reincidência de fingerprint bloqueado | **Bloqueio** (nível 3) — `BLOCK_NOTICE` assinado, propagado por gossip |
+
+---
+
+## 5. Pendências a detalhar
+
+- Formato exato dos payloads protobuf por `tipo` (próxima iteração deste doc).
+- Mensagens offline: ordenação, idempotência, `msg_id`/`seq` por conversa.
+- Modelo de presença e semântica de "digitando...".
+- Gossip de updates: campos `saltos_restantes`, `prioridade`, dedup.
+- Assets content-addressed: anúncio `ASSET_OFFER`, pedido `ASSET_REQUEST`, blocos `ASSET_DATA`.

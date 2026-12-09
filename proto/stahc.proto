@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package stahc;
+
+option go_package = "stahc/internal/protocol/pb";
+
+// Envelope de toda mensagem da malha (docs/protocolo.md §1).
+message Envelope {
+  MessageType tipo = 1;
+  uint32 versao = 2;
+  bytes payload = 3;   // mensagem específica serializada
+  string msg_id = 4;   // uuid — deduplicação
+}
+
+enum MessageType {
+  MSG_UNKNOWN = 0;
+  INVITE = 1;
+  REDEEM = 2;
+  PRESENCE = 3;
+  MSG_1TO1 = 4;
+  MSG_GROUP = 5;
+  PEER_EXCHANGE = 6;
+  DIRECTORY_QUERY = 7;
+  DIRECTORY_ANSWER = 8;
+  UPDATE_RELEASE = 9;
+  UPDATE_PROPAGATE = 10;
+  ASSET_OFFER = 11;
+  ASSET_REQUEST = 12;
+  ASSET_DATA = 13;
+  BLOCK_NOTICE = 14;
+  HONEYPOT_FEED = 15;
+}
+
+// Fingerprint de hardware enviado no resgate (docs/protocolo.md §3).
+// Valores brutos dos sinais NUNCA trafegam — só nomes + hash.
+message HwFingerprint {
+  string plataforma = 1;        // linux | windows | macos | android
+  uint32 fp_version = 2;
+  string hash = 3;              // SHA-256 do fingerprint canônico
+  repeated string sinais = 4;   // nomes dos sinais usados
+  bytes vm_evidence = 5;        // evidências de VM detectadas
+}
+
+// Convite de uso único (emitido por qualquer membro).
+message Invite {
+  string id_convite = 1;        // uuid
+  repeated string endpoints = 2; // IP:porta de bootstrap
+  string credencial = 3;        // token de resgate
+  int64 expira_em = 4;          // unix timestamp
+  string emissor_pubkey = 5;    // Ed25519 do emissor (base64)
+  string assinatura = 6;        // Ed25519 sobre o payload canônico
+}
+
+// Pedido de resgate (dentro do handshake Noise XX).
+message RedeemRequest {
+  string id_convite = 1;
+  string credencial = 2;
+  string chave_ed25519_pub = 3; // gerada localmente pelo novo peer
+  HwFingerprint hw_fingerprint = 4;
+}
+
+// Resposta de resgate bem-sucedida.
+message RedeemResponse {
+  string ip_fixo = 1;           // fd00:stahc::X
+  bytes config_wireguard = 2;   // peer config serializada
+  repeated string peers_iniciais = 3;
+}
+
+// Aviso de bloqueio propagado por gossip (resposta graduada nível 3).
+message BlockNotice {
+  string id_convite = 1;
+  string hw_hash = 2;           // fingerprint bloqueado
+  string motivo = 3;
+  int64 emitido_em = 4;
+  string assinatura = 5;        // chave de release/identidade do emissor
+}
