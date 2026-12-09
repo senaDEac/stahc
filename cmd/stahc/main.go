@@ -358,6 +358,10 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 	srv := mesh.NewServer(node, myIP, port, initial)
 	srv.SetSelf(self)
 	go srv.RunHeartbeat(presence)
+	go func() {
+		time.Sleep(2 * time.Second) // deixa a malha estabilizar
+		srv.BroadcastAssets()
+	}()
 	if consoleTo != "" {
 		go consoleLoop(myIP, consoleTo, port, self)
 	}
@@ -480,6 +484,10 @@ func cmdSeed(args []string) error {
 			fmt.Fprintf(os.Stderr, "seed: public key WG: %v\n", err)
 		}
 		go srv.RunHeartbeat(*presence)
+		go func() {
+			time.Sleep(2 * time.Second)
+			srv.BroadcastAssets()
+		}()
 		fmt.Fprintf(os.Stderr, "malha ouvindo em %s\n", ln.Addr())
 		go srv.Serve(ln)
 	}
@@ -1228,6 +1236,7 @@ func cmdAsset(args []string) error {
 	list := fs.Bool("list", false, "lista assets locais")
 	getHash := fs.String("get", "", "hash sha256 do asset a baixar")
 	from := fs.String("from", "", "ip_fixo do peer que tem o asset")
+	via := fs.String("via", "", "ip_fixo de um peer p/ consultar o diretório (auto-source)")
 	me := fs.String("me", "", "meu ip_fixo (opcional, para o log do peer)")
 	port := fs.Int("port", 7777, "porta TCP da malha")
 	if err := fs.Parse(args); err != nil {
@@ -1252,10 +1261,13 @@ func cmdAsset(args []string) error {
 		}
 		return nil
 	case *getHash != "":
-		if *from == "" {
-			return fmt.Errorf("informe -from <ip_fixo>")
+		if *from != "" {
+			return assetGet(*getHash, *from, *me, *port)
 		}
-		return assetGet(*getHash, *from, *me, *port)
+		if *via == "" {
+			return fmt.Errorf("informe -from <ip> ou -via <ip> (consulta diretório)")
+		}
+		return assetGetVia(*getHash, *via, *me, *port)
 	default:
 		return fmt.Errorf("uso: stahc asset -import <arq> | -list | -get <hash> -from <ip>")
 	}
@@ -1320,4 +1332,59 @@ func assetGet(hash, from, me string, port int) error {
 		fmt.Printf("asset %s baixado (%d bytes)\n", hash[:12], len(out))
 		return nil
 	}
+}
+
+// assetGetVia consulta o diretório num peer (-via) e baixa o asset
+// do primeiro provider online que anunciar tê-lo.
+func assetGetVia(hash, via, me string, port int) error {
+	c, err := protocol.Dial(mesh.Addr(via, port))
+	if err != nil {
+		return err
+	}
+	env, err := protocol.NewEnvelope(pb.MessageType_DIRECTORY_QUERY, 1,
+		&pb.DirectoryQuery{Solicitante: me}, "")
+	if err != nil {
+		c.Close()
+		return err
+	}
+	if err := c.Send(env); err != nil {
+		c.Close()
+		return err
+	}
+	resp, err := c.Recv()
+	c.Close()
+	if err != nil {
+		return fmt.Errorf("diretório sem resposta: %w", err)
+	}
+	if resp.Tipo != pb.MessageType_DIRECTORY_ANSWER {
+		return fmt.Errorf("resposta inesperada do diretório")
+	}
+	ans := &pb.DirectoryAnswer{}
+	if err := protocol.DecodePayload(resp, ans); err != nil {
+		return err
+	}
+	var sources []string
+	for _, e := range ans.Entries {
+		if !e.Online || e.Peer == nil {
+			continue
+		}
+		for _, h := range e.Assets {
+			if h == hash {
+				sources = append(sources, e.Peer.IpFixo)
+			}
+		}
+	}
+	if len(sources) == 0 {
+		return fmt.Errorf("nenhum peer online anunciou o asset %s", hash[:12])
+	}
+	var lastErr error
+	for _, src := range sources {
+		fmt.Fprintf(os.Stderr, "tentando fonte %s...\n", src)
+		if err := assetGet(hash, src, me, port); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
+	}
+	return lastErr
 }

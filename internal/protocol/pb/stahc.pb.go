@@ -733,6 +733,7 @@ type PeerEntry struct {
 	Peer          *PeerInfo              `protobuf:"bytes,1,opt,name=peer,proto3" json:"peer,omitempty"`
 	Online        bool                   `protobuf:"varint,2,opt,name=online,proto3" json:"online,omitempty"`
 	LastSeen      int64                  `protobuf:"varint,3,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"` // unix millis do último heartbeat (0 = nunca visto)
+	Assets        []string               `protobuf:"bytes,4,rep,name=assets,proto3" json:"assets,omitempty"`                      // hashes sha256 que o peer anunciou ter
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -786,6 +787,13 @@ func (x *PeerEntry) GetLastSeen() int64 {
 		return x.LastSeen
 	}
 	return 0
+}
+
+func (x *PeerEntry) GetAssets() []string {
+	if x != nil {
+		return x.Assets
+	}
+	return nil
 }
 
 // Chat 1:1 — payload de MSG_1TO1.
@@ -863,6 +871,7 @@ type AssetOffer struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Hash          string                 `protobuf:"bytes,1,opt,name=hash,proto3" json:"hash,omitempty"` // sha256 hex do conteúdo
 	Size          uint64                 `protobuf:"varint,2,opt,name=size,proto3" json:"size,omitempty"`
+	De            string                 `protobuf:"bytes,3,opt,name=de,proto3" json:"de,omitempty"` // ip_fixo de quem tem o asset
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -909,6 +918,13 @@ func (x *AssetOffer) GetSize() uint64 {
 		return x.Size
 	}
 	return 0
+}
+
+func (x *AssetOffer) GetDe() string {
+	if x != nil {
+		return x.De
+	}
+	return ""
 }
 
 type AssetRequest struct {
@@ -1238,20 +1254,22 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\x0eDirectoryQuery\x12 \n" +
 	"\vsolicitante\x18\x01 \x01(\tR\vsolicitante\"=\n" +
 	"\x0fDirectoryAnswer\x12*\n" +
-	"\aentries\x18\x01 \x03(\v2\x10.stahc.PeerEntryR\aentries\"e\n" +
+	"\aentries\x18\x01 \x03(\v2\x10.stahc.PeerEntryR\aentries\"}\n" +
 	"\tPeerEntry\x12#\n" +
 	"\x04peer\x18\x01 \x01(\v2\x0f.stahc.PeerInfoR\x04peer\x12\x16\n" +
 	"\x06online\x18\x02 \x01(\bR\x06online\x12\x1b\n" +
-	"\tlast_seen\x18\x03 \x01(\x03R\blastSeen\"W\n" +
+	"\tlast_seen\x18\x03 \x01(\x03R\blastSeen\x12\x16\n" +
+	"\x06assets\x18\x04 \x03(\tR\x06assets\"W\n" +
 	"\vChatMessage\x12\x0e\n" +
 	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
 	"\x04para\x18\x02 \x01(\tR\x04para\x12\x14\n" +
 	"\x05texto\x18\x03 \x01(\tR\x05texto\x12\x0e\n" +
-	"\x02ts\x18\x04 \x01(\x03R\x02ts\"4\n" +
+	"\x02ts\x18\x04 \x01(\x03R\x02ts\"D\n" +
 	"\n" +
 	"AssetOffer\x12\x12\n" +
 	"\x04hash\x18\x01 \x01(\tR\x04hash\x12\x12\n" +
-	"\x04size\x18\x02 \x01(\x04R\x04size\"J\n" +
+	"\x04size\x18\x02 \x01(\x04R\x04size\x12\x0e\n" +
+	"\x02de\x18\x03 \x01(\tR\x02de\"J\n" +
 	"\fAssetRequest\x12\x12\n" +
 	"\x04hash\x18\x01 \x01(\tR\x04hash\x12\x0e\n" +
 	"\x02de\x18\x02 \x01(\tR\x02de\x12\x16\n" +

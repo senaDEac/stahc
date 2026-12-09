@@ -25,11 +25,12 @@ type Server struct {
 	peers map[string]*pb.PeerInfo
 	mu    sync.Mutex
 
-	self     *pb.PeerInfo         // nossa identidade WG (para heartbeat)
-	presence map[string]time.Time // último sinal de vida por ip_fixo
-	online   map[string]bool      // último estado reportado
-	offline  map[string]time.Time // desde quando está offline (para eviction)
-	assets   map[string]*assetRx  // assets sendo recebidos por hash
+	self      *pb.PeerInfo               // nossa identidade WG (para heartbeat)
+	presence  map[string]time.Time       // último sinal de vida por ip_fixo
+	online    map[string]bool            // último estado reportado
+	offline   map[string]time.Time       // desde quando está offline (para eviction)
+	assets    map[string]*assetRx        // assets sendo recebidos por hash
+	providers map[string]map[string]bool // hash -> ip_fixo que anunciaram ter
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -39,10 +40,11 @@ type Server struct {
 func NewServer(node *wg.Node, myIP string, port int, peersIniciais []*pb.PeerInfo) *Server {
 	s := &Server{
 		node: node, myIP: myIP, port: port,
-		peers:    map[string]*pb.PeerInfo{},
-		presence: map[string]time.Time{},
-		online:   map[string]bool{},
-		offline:  map[string]time.Time{},
+		peers:     map[string]*pb.PeerInfo{},
+		presence:  map[string]time.Time{},
+		online:    map[string]bool{},
+		offline:   map[string]time.Time{},
+		providers: map[string]map[string]bool{},
 	}
 	s.evictAfter = 10 * time.Minute
 	for _, p := range peersIniciais {
@@ -106,6 +108,12 @@ func (s *Server) handleConn(c *protocol.Conn) {
 			if err := protocol.DecodePayload(env, q); err == nil {
 				s.touch(q.Solicitante)
 				s.answerDirectory(c)
+			}
+		case pb.MessageType_ASSET_OFFER:
+			o := &pb.AssetOffer{}
+			if err := protocol.DecodePayload(env, o); err == nil && o.De != "" {
+				s.touch(o.De)
+				s.addAssetProvider(o)
 			}
 		case pb.MessageType_ASSET_REQUEST:
 			r := &pb.AssetRequest{}
@@ -328,7 +336,20 @@ func (s *Server) answerDirectory(c *protocol.Conn) {
 			Peer:     p,
 			Online:   s.Online(p.IpFixo, presenceTimeout),
 			LastSeen: s.lastSeen(p.IpFixo),
+			Assets:   s.assetsOf(p.IpFixo),
 		})
+	}
+	// O próprio respondente entra como fonte: seus assets locais são
+	// anunciados via ASSET_OFFER, mas o directory também os lista.
+	if s.self != nil {
+		selfEntry := &pb.PeerEntry{
+			Peer:   &pb.PeerInfo{WgPubkey: s.self.WgPubkey, IpFixo: s.myIP},
+			Online: true,
+		}
+		if hashes, err := asset.List(); err == nil {
+			selfEntry.Assets = hashes
+		}
+		ans.Entries = append([]*pb.PeerEntry{selfEntry}, ans.Entries...)
 	}
 	env, err := protocol.NewEnvelope(pb.MessageType_DIRECTORY_ANSWER, 1, ans, "")
 	if err != nil {
@@ -437,6 +458,7 @@ func (s *Server) recvAsset(d *pb.AssetData) {
 	}
 	if _, _, err := asset.Store(out); err == nil {
 		fmt.Fprintf(os.Stderr, "asset recebido: %s (%d bytes)\n", d.Hash[:12], len(out))
+		go s.BroadcastAssets() // anuncia aos peers que agora temos
 	}
 	s.mu.Lock()
 	delete(s.assets, d.Hash)
@@ -445,6 +467,78 @@ func (s *Server) recvAsset(d *pb.AssetData) {
 
 type assetRx struct {
 	buf map[uint64][]byte
+}
+
+// assetsOf lista os hashes que um peer anunciou ter.
+func (s *Server) assetsOf(ipFixo string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for h, ips := range s.providers {
+		if ips[ipFixo] {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// addAssetProvider registra quem tem um asset e faz gossip do offer
+// aos demais peers (dedup por hash+provider).
+func (s *Server) addAssetProvider(o *pb.AssetOffer) {
+	if o.Hash == "" || o.De == s.myIP {
+		return
+	}
+	s.mu.Lock()
+	if s.providers[o.Hash] == nil {
+		s.providers[o.Hash] = map[string]bool{}
+	}
+	if s.providers[o.Hash][o.De] {
+		s.mu.Unlock()
+		return // já conhecíamos esse provider
+	}
+	s.providers[o.Hash][o.De] = true
+	s.mu.Unlock()
+	for _, p := range s.Peers() {
+		if p.IpFixo != "" && p.IpFixo != o.De {
+			go SendAssetOffer(o, p.IpFixo, s.port)
+		}
+	}
+}
+
+// BroadcastAssets anuncia ao mesh todos os assets do store local.
+func (s *Server) BroadcastAssets() {
+	hashes, err := asset.List()
+	if err != nil {
+		return
+	}
+	for _, h := range hashes {
+		size := int64(0)
+		if p, err := asset.Path(h); err == nil {
+			if fi, err := os.Stat(p); err == nil {
+				size = fi.Size()
+			}
+		}
+		offer := &pb.AssetOffer{Hash: h, Size: uint64(size), De: s.myIP}
+		for _, p := range s.Peers() {
+			if p.IpFixo != "" {
+				go SendAssetOffer(offer, p.IpFixo, s.port)
+			}
+		}
+	}
+}
+
+// SendAssetOffer envia um ASSET_OFFER a um peer.
+func SendAssetOffer(o *pb.AssetOffer, peerIP string, port int) error {
+	c, err := protocol.Dial(Addr(peerIP, port))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	env, err := protocol.NewEnvelope(pb.MessageType_ASSET_OFFER, 1, o, "")
+	if err != nil {
+		return err
+	}
+	return c.Send(env)
 }
 
 // Announce envia nosso PeerInfo para um peer (dial no IP:porta da malha).

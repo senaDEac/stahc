@@ -102,6 +102,7 @@ message PeerEntry {
   PeerInfo peer = 1;
   bool online = 2;
   int64 last_seen = 3; // unix millis do último heartbeat (0 = nunca visto)
+  repeated string assets = 4; // hashes sha256 que o peer anunciou ter
 }
 
 // Chat 1:1 — payload de MSG_1TO1.
@@ -117,6 +118,7 @@ message ChatMessage {
 message AssetOffer {
   string hash = 1;   // sha256 hex do conteúdo
   uint64 size = 2;
+  string de = 3;     // ip_fixo de quem tem o asset
 }
 
 message AssetRequest {
