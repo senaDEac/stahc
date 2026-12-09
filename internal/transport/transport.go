@@ -1,7 +1,7 @@
 // Package transport abstrai o transporte da malha.
 //
 // Estado atual: stub. O plano (relatorio §2.5) é wireguard-go +
-// gVisor netstack com IP fixo fd00:stahc::X, e todo o tráfego stahc
+// gVisor netstack com IP fixo fd00:57ac::X, e todo o tráfego stahc
 // dentro do túnel. Este pacote concentrará essa implementação.
 package transport
 

@@ -160,7 +160,7 @@ Arquitetura do transporte:
 │                                                        │
 │  wireguard-go ──► túnel wg (userspace)                 │
 │       ▲                                                │
-│       │ IP fixo fd00:stahc::X atribuído na entrada    │
+│       │ IP fixo fd00:57ac::X atribuído na entrada    │
 │  gVisor netstack ──► pilha TCP/IP embutida             │
 │  (obrigatória no mobile; no desktop pode usar TUN+SO)   │
 │                                                        │
@@ -168,7 +168,7 @@ Arquitetura do transporte:
 └────────────────────────────────────────────────────────┘
 ```
 
-- **Identidade:** chave pública WireGuard = identidade de rede; IP `fd00:stahc::X` fixo = endereço de roteamento. Chave Ed25519 do app vincula os dois no resgate do convite.
+- **Identidade:** chave pública WireGuard = identidade de rede; IP `fd00:57ac::X` fixo = endereço de roteamento. Chave Ed25519 do app vincula os dois no resgate do convite.
 - **Rendezvous distribuído:** qualquer peer online pode servir de coordinator mínimo — distribui endpoints (IP:porta público reportado por cada peer), apresenta pares e serve de relay quando hole punching falha (CGNAT). Não há coordinator permanente.
 - **Roaming:** WireGuard aprende novos endpoints automaticamente ao receber pacote autenticado; keepalive (~25s) mantém mappings de NAT vivos; o diretório de endpoints é replicado por gossip entre os peers.
 - **Sem mini-Tailscale central:** atribuição de IP fixo, endpoint directory e autorização por chave são funções **delegadas e replicadas** entre membros — os seeds só detêm a chave de release, nada mais.

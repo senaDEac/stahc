@@ -36,7 +36,7 @@ Bootstrap  ──► novo peer:     confirmação + peers iniciais + registro re
              (ou entrada no honeypot / aviso / bloqueio — ver §4)
 ```
 
-- O IP fixo `fd00:stahc::X` é **reservado na emissão** e viaja no pacote — o bootstrap só confirma, não atribui.
+- O IP fixo `fd00:57ac::X` é **reservado na emissão** e viaja no pacote — o bootstrap só confirma, não atribui.
 - A `hw_fingerprint` é coletada no primeiro boot e enviada no resgate; o pacote já carrega uma estimativa para comparação.
 - Todo o tráfego do handshake viaja dentro do Noise XX — credencial e fingerprint nunca em claro.
 
@@ -47,7 +47,7 @@ O backup é um **arquivo local criptografado** que o usuário guarda/sincroniza 
 ```
 backup.stahc = blob criptografado contendo:
   • par de chaves Ed25519 (identidade)
-  • IP fixo fd00:stahc::X reservado
+  • IP fixo fd00:57ac::X reservado
   • lista de contatos e vínculos
   • config local relevante
 
@@ -71,6 +71,17 @@ senha_7z = SHA256( credencial_convite || chave_privada_membro || salt_fixo )
 - O app deriva a senha em runtime — ela nunca existe como string literal no binário.
 - **Regra de execução**: `vm_evidence` não-vazio → o app entra em modo degradado (sem descriptografar assets, sem tocar a malha real) — anti-análise coerente com o honeypot do §3.2 do relatório.
 - Limite assumido: engenharia reversa determinada extrai qualquer segredo compilado — a proteção é contra bisbilhotagem casual, não contra RE.
+
+### 2.3 Notas operacionais do transporte (PoC 2026-12-09)
+
+Descobertas do primeiro túnel WG real (vine↔unoserver):
+
+- **Prefixo ULA**: `fd00:57ac::/64` ("57ac" ≈ stac; `fd00:stahc::` não é IPv6 válido).
+- **UAPI wireguard-go**: chaves em **hex** (não base64), `allowed_ip=` singular por linha.
+- **Rotas**: cada `allowed_ip` do peer precisa virar rota `dev stahc0` — feito via netlink (`internal/transport/wg/netlink_linux.go`), não por shell-out.
+- **NetworkManager (desktop Linux)**: NM assume interfaces TUN novas e remove rotas alheias. Fix permanente: `/etc/NetworkManager/conf.d/99-stahc-unmanaged.conf` com `unmanaged-devices=interface-name:stahc*`. O app deve garantir isso no primeiro boot.
+- **Firewall**: UFW precisa liberar UDP da porta WG no interface de entrada (ex.: `ufw allow in on tailscale0 proto udp to any port 51820`).
+- **Permissões**: criar TUN exige CAP_NET_ADMIN — no PoC roda com `sudo`; em produção, avaliar `cap_net_admin` no binário ou netstack sem TUN.
 
 ---
 

@@ -413,7 +413,7 @@ func (x *RedeemRequest) GetHwFingerprint() *HwFingerprint {
 // Resposta de resgate bem-sucedida.
 type RedeemResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	IpFixo          string                 `protobuf:"bytes,1,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"`                            // fd00:stahc::X
+	IpFixo          string                 `protobuf:"bytes,1,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"`                            // fd00:57ac::X
 	ConfigWireguard []byte                 `protobuf:"bytes,2,opt,name=config_wireguard,json=configWireguard,proto3" json:"config_wireguard,omitempty"` // peer config serializada
 	PeersIniciais   []string               `protobuf:"bytes,3,rep,name=peers_iniciais,json=peersIniciais,proto3" json:"peers_iniciais,omitempty"`
 	unknownFields   protoimpl.UnknownFields
