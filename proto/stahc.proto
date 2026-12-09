@@ -148,4 +148,6 @@ message BlockNotice {
   string motivo = 3;
   int64 emitido_em = 4;
   string assinatura = 5;        // chave de release/identidade do emissor
+  string ip_fixo = 6;           // ip_fixo bloqueado (nível malha)
+  string de = 7;                // ip_fixo do emissor do aviso
 }

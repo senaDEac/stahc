@@ -26,13 +26,14 @@ type Server struct {
 	peers map[string]*pb.PeerInfo
 	mu    sync.Mutex
 
-	self      *pb.PeerInfo               // nossa identidade WG (para heartbeat)
-	presence  map[string]time.Time       // último sinal de vida por ip_fixo
-	online    map[string]bool            // último estado reportado
-	offline   map[string]time.Time       // desde quando está offline (para eviction)
-	assets    map[string]*assetRx        // assets sendo recebidos por hash
-	providers map[string]map[string]bool // hash -> ip_fixo que anunciaram ter
-	blocks    *blocks.List               // blocklist local de ip_fixo
+	self        *pb.PeerInfo               // nossa identidade WG (para heartbeat)
+	presence    map[string]time.Time       // último sinal de vida por ip_fixo
+	online      map[string]bool            // último estado reportado
+	offline     map[string]time.Time       // desde quando está offline (para eviction)
+	assets      map[string]*assetRx        // assets sendo recebidos por hash
+	providers   map[string]map[string]bool // hash -> ip_fixo que anunciaram ter
+	blocks      *blocks.List               // blocklist local de ip_fixo
+	knownBlocks map[string]bool            // ips já anunciados via BLOCK_NOTICE
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -131,6 +132,12 @@ func (s *Server) handleConn(c *protocol.Conn) {
 			d := &pb.AssetData{}
 			if err := protocol.DecodePayload(env, d); err == nil {
 				s.recvAsset(d)
+			}
+		case pb.MessageType_BLOCK_NOTICE:
+			bn := &pb.BlockNotice{}
+			if err := protocol.DecodePayload(env, bn); err == nil {
+				s.touch(bn.De)
+				s.addBlockNotice(bn)
 			}
 		case pb.MessageType_TYPING:
 			t := &pb.Typing{}
@@ -269,6 +276,7 @@ func (s *Server) RunHeartbeat(interval time.Duration) {
 	for range tick.C {
 		s.sendPresenceAll()
 		s.sweepPresence(timeout)
+		s.broadcastNewBlocks()
 	}
 }
 
@@ -555,6 +563,75 @@ func SendAssetOffer(o *pb.AssetOffer, peerIP string, port int) error {
 	}
 	defer c.Close()
 	env, err := protocol.NewEnvelope(pb.MessageType_ASSET_OFFER, 1, o, "")
+	if err != nil {
+		return err
+	}
+	return c.Send(env)
+}
+
+// broadcastNewBlocks emite BLOCK_NOTICE para ips adicionados à
+// blocklist local desde a última verificação (gossip de bloqueio).
+func (s *Server) broadcastNewBlocks() {
+	if s.blocks == nil {
+		return
+	}
+	cur := map[string]bool{}
+	for _, ip := range s.blocks.All() {
+		cur[ip] = true
+	}
+	s.mu.Lock()
+	var fresh []string
+	for ip := range cur {
+		if !s.knownBlocks[ip] {
+			fresh = append(fresh, ip)
+		}
+	}
+	if s.knownBlocks == nil {
+		s.knownBlocks = map[string]bool{}
+	}
+	for ip := range cur {
+		s.knownBlocks[ip] = true
+	}
+	s.mu.Unlock()
+	for _, ip := range fresh {
+		n := &pb.BlockNotice{IpFixo: ip, De: s.myIP, EmitidoEm: time.Now().Unix()}
+		for _, p := range s.Peers() {
+			if p.IpFixo != "" {
+				go SendBlockNotice(n, p.IpFixo, s.port)
+			}
+		}
+	}
+}
+
+// addBlockNotice aplica um BLOCK_NOTICE recebido: bloqueia o ip
+// localmente (se ainda não estiver) e propaga aos demais peers.
+func (s *Server) addBlockNotice(bn *pb.BlockNotice) {
+	if bn.IpFixo == "" || bn.IpFixo == s.myIP || s.blocks == nil {
+		return
+	}
+	if s.blocks.Contains(bn.IpFixo) {
+		return // já bloqueado — não repropaga (evita tempestade)
+	}
+	if err := s.blocks.Add(bn.IpFixo); err != nil {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "block: %s (aviso de %s)\n", bn.IpFixo, bn.De)
+	s.setOnline(bn.IpFixo, false)
+	for _, p := range s.Peers() {
+		if p.IpFixo != "" && p.IpFixo != bn.De {
+			go SendBlockNotice(bn, p.IpFixo, s.port)
+		}
+	}
+}
+
+// SendBlockNotice envia um BLOCK_NOTICE a um peer.
+func SendBlockNotice(bn *pb.BlockNotice, peerIP string, port int) error {
+	c, err := protocol.Dial(Addr(peerIP, port))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	env, err := protocol.NewEnvelope(pb.MessageType_BLOCK_NOTICE, 1, bn, "")
 	if err != nil {
 		return err
 	}

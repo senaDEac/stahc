@@ -1123,7 +1123,9 @@ type BlockNotice struct {
 	HwHash        string                 `protobuf:"bytes,2,opt,name=hw_hash,json=hwHash,proto3" json:"hw_hash,omitempty"` // fingerprint bloqueado
 	Motivo        string                 `protobuf:"bytes,3,opt,name=motivo,proto3" json:"motivo,omitempty"`
 	EmitidoEm     int64                  `protobuf:"varint,4,opt,name=emitido_em,json=emitidoEm,proto3" json:"emitido_em,omitempty"`
-	Assinatura    string                 `protobuf:"bytes,5,opt,name=assinatura,proto3" json:"assinatura,omitempty"` // chave de release/identidade do emissor
+	Assinatura    string                 `protobuf:"bytes,5,opt,name=assinatura,proto3" json:"assinatura,omitempty"`       // chave de release/identidade do emissor
+	IpFixo        string                 `protobuf:"bytes,6,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"` // ip_fixo bloqueado (nível malha)
+	De            string                 `protobuf:"bytes,7,opt,name=de,proto3" json:"de,omitempty"`                       // ip_fixo do emissor do aviso
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1189,6 +1191,20 @@ func (x *BlockNotice) GetEmitidoEm() int64 {
 func (x *BlockNotice) GetAssinatura() string {
 	if x != nil {
 		return x.Assinatura
+	}
+	return ""
+}
+
+func (x *BlockNotice) GetIpFixo() string {
+	if x != nil {
+		return x.IpFixo
+	}
+	return ""
+}
+
+func (x *BlockNotice) GetDe() string {
+	if x != nil {
+		return x.De
 	}
 	return ""
 }
@@ -1282,7 +1298,7 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\x06Typing\x12\x0e\n" +
 	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
 	"\x04para\x18\x02 \x01(\tR\x04para\x12\x0e\n" +
-	"\x02ts\x18\x03 \x01(\x03R\x02ts\"\x9c\x01\n" +
+	"\x02ts\x18\x03 \x01(\x03R\x02ts\"\xc5\x01\n" +
 	"\vBlockNotice\x12\x1d\n" +
 	"\n" +
 	"id_convite\x18\x01 \x01(\tR\tidConvite\x12\x17\n" +
@@ -1292,7 +1308,9 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"emitido_em\x18\x04 \x01(\x03R\temitidoEm\x12\x1e\n" +
 	"\n" +
 	"assinatura\x18\x05 \x01(\tR\n" +
-	"assinatura*\xae\x02\n" +
+	"assinatura\x12\x17\n" +
+	"\aip_fixo\x18\x06 \x01(\tR\x06ipFixo\x12\x0e\n" +
+	"\x02de\x18\a \x01(\tR\x02de*\xae\x02\n" +
 	"\vMessageType\x12\x0f\n" +
 	"\vMSG_UNKNOWN\x10\x00\x12\n" +
 	"\n" +
