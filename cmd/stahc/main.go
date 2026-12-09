@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"stahc/internal/backup"
 	"stahc/internal/crypto"
 	"stahc/internal/hw"
 	"stahc/internal/invite"
@@ -40,6 +41,8 @@ comandos:
   redeem    resgata um convite no bootstrap
   join      resgata convite e entra na malha WG (-invite ou -pkg/-key)
   seed      seed completo: WG + resgate + malha (emite convites)
+  backup    gera backup criptografado do membro (.stahcbkp + frase)
+  restore   restaura backup com a frase de recuperação
 
 flags do invite:
   -endpoints  lista IP:porta de bootstrap separada por vírgula
@@ -78,6 +81,10 @@ func main() {
 		err = cmdJoin(os.Args[2:])
 	case "seed":
 		err = cmdSeed(os.Args[2:])
+	case "backup":
+		err = cmdBackup(os.Args[2:])
+	case "restore":
+		err = cmdRestore(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -884,4 +891,138 @@ func saveMemberState(path string, st *memberState) error {
 		return err
 	}
 	return os.WriteFile(path, raw, 0o600)
+}
+
+// cmdBackup gera o backup criptografado do membro: identidade Ed25519
+// + estado WG (memberState JSON) num .stahcbkp (AES-256-GCM, Argon2id).
+// A frase de recuperação é impressa uma única vez — sem ela o arquivo
+// é irrecuperável. O usuário sincroniza o arquivo na própria nuvem.
+//
+//	Ex.: stahc backup -state member-maria.json -out maria.stahcbkp
+func cmdBackup(args []string) error {
+	fs := flag.NewFlagSet("backup", flag.ExitOnError)
+	statePath := fs.String("state", "", "arquivo de estado do membro (JSON)")
+	out := fs.String("out", "", "arquivo .stahcbkp de saída")
+	phraseStr := fs.String("phrase", "", "frase de recuperação existente (12 palavras); vazio gera nova")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	bundle := &backup.Bundle{Created: time.Now().Unix()}
+
+	// Identidade local, se existir.
+	if dir, err := crypto.Dir(); err == nil {
+		if pem, err := os.ReadFile(filepath.Join(dir, "identity.key")); err == nil {
+			bundle.IdentityPEM = string(pem)
+		}
+	}
+	if *statePath != "" {
+		raw, err := os.ReadFile(*statePath)
+		if err != nil {
+			return err
+		}
+		if !json.Valid(raw) {
+			return fmt.Errorf("estado não é JSON válido: %s", *statePath)
+		}
+		bundle.MemberState = raw
+	}
+	if bundle.IdentityPEM == "" && bundle.MemberState == nil {
+		return fmt.Errorf("nada para fazer backup — informe -state ou tenha identidade local")
+	}
+
+	phrase := ""
+	if *phraseStr != "" {
+		p, err := backup.PhraseFromString(*phraseStr)
+		if err != nil {
+			return err
+		}
+		phrase = p
+	} else {
+		p, err := backup.Phrase()
+		if err != nil {
+			return err
+		}
+		phrase = p
+	}
+
+	data, err := backup.Seal(bundle, phrase)
+	if err != nil {
+		return err
+	}
+	outPath := *out
+	if outPath == "" {
+		outPath = "stahc-backup-" + time.Now().Format("20060102-150405") + ".stahcbkp"
+	}
+	if err := os.WriteFile(outPath, data, 0o600); err != nil {
+		return err
+	}
+
+	fmt.Fprintf(os.Stderr, "backup %s gravado (%d bytes)\n", outPath, len(data))
+	if *phraseStr == "" {
+		fmt.Fprintln(os.Stderr, "FRASE DE RECUPERAÇÃO (guarde em local seguro — mostrada uma única vez):")
+		fmt.Fprintln(os.Stderr, phrase)
+	}
+	return nil
+}
+
+// cmdRestore restaura um backup .stahcbkp: grava o member state no
+// caminho indicado e a identidade em ~/.config/stahc/identity.key
+// (somente se ainda não existir — uma identidade local diferente
+// nunca é sobrescrita silenciosamente).
+//
+//	Ex.: stahc restore -in maria.stahcbkp -phrase "palavra1 ... palavra12" \
+//	      -state member-maria.json
+func cmdRestore(args []string) error {
+	fs := flag.NewFlagSet("restore", flag.ExitOnError)
+	in := fs.String("in", "", "arquivo .stahcbkp")
+	phraseStr := fs.String("phrase", "", "frase de recuperação (12 palavras)")
+	statePath := fs.String("state", "", "onde gravar o member state restaurado (obrigatório se o backup tiver)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *in == "" || *phraseStr == "" {
+		return fmt.Errorf("informe -in e -phrase")
+	}
+	phrase, err := backup.PhraseFromString(*phraseStr)
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(*in)
+	if err != nil {
+		return err
+	}
+	b, err := backup.Open(raw, phrase)
+	if err != nil {
+		return err
+	}
+
+	if len(b.MemberState) > 0 {
+		if *statePath == "" {
+			return fmt.Errorf("backup contém member state — informe -state <path>")
+		}
+		if err := os.MkdirAll(filepath.Dir(*statePath), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(*statePath, b.MemberState, 0o600); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "member state restaurado em %s\n", *statePath)
+	}
+	if b.IdentityPEM != "" {
+		dir, err := crypto.Dir()
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(dir, "identity.key")
+		if _, err := os.Stat(path); err == nil {
+			fmt.Fprintln(os.Stderr, "aviso: identity.key já existe — não sobrescrito")
+		} else if _, err := crypto.ParseIdentity([]byte(b.IdentityPEM)); err != nil {
+			return fmt.Errorf("identidade no backup inválida: %w", err)
+		} else if err := os.WriteFile(path, []byte(b.IdentityPEM), 0o600); err != nil {
+			return err
+		} else {
+			fmt.Fprintf(os.Stderr, "identidade restaurada em %s\n", path)
+		}
+	}
+	return nil
 }
