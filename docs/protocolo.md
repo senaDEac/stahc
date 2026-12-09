@@ -72,6 +72,21 @@ senha_7z = SHA256( credencial_convite || chave_privada_membro || salt_fixo )
 - **Regra de execução**: `vm_evidence` não-vazio → o app entra em modo degradado (sem descriptografar assets, sem tocar a malha real) — anti-análise coerente com o honeypot do §3.2 do relatório.
 - Limite assumido: engenharia reversa determinada extrai qualquer segredo compilado — a proteção é contra bisbilhotagem casual, não contra RE.
 
+#### 2.2.1 Formato implementado (PoC, `internal/pkgpack`)
+
+O pacote distribuído é um arquivo `.stahcpkg` — container próprio em vez de 7z ("ou equivalente" do §2.2 do relatório):
+
+```
+arquivo = "STCP" | versao(1) | nonce(12) | AES-256-GCM(tar)
+chave   = SHA256("stahc/pkg/v1" || unlock)
+```
+
+- O **tar** contém `manifest.json` (convite serializado, pubkey Ed25519 e WG do novo membro, IP fixo reservado, pubkey DH do bootstrap para pinning, endpoints ordenados, timestamp), `identity.key` (PEM Ed25519 do novo membro) e, opcionalmente (`pack -binary`), o executável `stahc`.
+- O **unlock** é um segredo de 32 bytes exibido como `stahc-key1.<base64url>` e entregue junto ao pacote (equivalente ao fragmento da URL de download). Nunca viaja dentro do arquivo.
+- **Divergência consciente da fórmula acima**: `SHA256(credencial‖chave_privada‖salt)` não pode cifrar o pacote distribuído — seria circular (o conteúdo a abrir contém a própria chave privada). Essa derivação passa a valer para os **arquivos em repouso do membro instalado**, que o app cifra/decifra em runtime. Para o pacote, o segredo equivalente é o unlock.
+- **IP fixo**: o manifesto carrega `ip_fixo` como reserva informativa, mas o bootstrap ainda **atribui** o IP no resgate (contador `nextIP`). Reserva na emissão fica para quando o protocolo suportar `ip_fixo` no `RedeemRequest`.
+- Comandos: `stahc pack -endpoints ... [-out f] [-ip fd00:57ac::X] [-bootstrap-pub b64] [-binary]` emite; `stahc join -pkg f.stahcpkg -key stahc-key1....` resgata usando identidade e chaves WG embarcadas (a identidade é persistida em `~/.config/stahc/identity.key` se ainda não houver uma).
+
 ### 2.3 Notas operacionais do transporte (PoC 2026-12-09)
 
 Descobertas do primeiro túnel WG real (vine↔unoserver):
