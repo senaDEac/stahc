@@ -95,7 +95,8 @@ Descobertas do primeiro túnel WG real (vine↔unoserver):
 - **UAPI wireguard-go**: chaves em **hex** (não base64), `allowed_ip=` singular por linha.
 - **Rotas**: cada `allowed_ip` do peer precisa virar rota `dev stahc0` — feito via netlink (`internal/transport/wg/netlink_linux.go`), não por shell-out.
 - **NetworkManager (desktop Linux)**: NM assume interfaces TUN novas e remove rotas alheias. Fix permanente: `/etc/NetworkManager/conf.d/99-stahc-unmanaged.conf` com `unmanaged-devices=interface-name:stahc*`. O app deve garantir isso no primeiro boot.
-- **Firewall**: UFW precisa liberar UDP da porta WG no interface de entrada (ex.: `ufw allow in on tailscale0 proto udp to any port 51820`).
+- **Firewall**: UFW precisa liberar (a) UDP das portas WG dos membros no interface de entrada e (b) TCP da porta da malha **por interface TUN** — cada nó cria `stahcN` e o UFW filtra por iface, então o empacotador deve liberar `stahc*` ou adicionar regra no primeiro boot. Faixa usada no PoC: UDP `51820-51830`, TCP `7777`.
+- **Um nó WG por host**: múltiplos nós no mesmo host dividem o `/64` e o `RouteReplace` de um rouba as rotas `/128` dos outros (o tráfego sai pelo device errado e o peer descarta por `allowed_ip`). Em testes, manter um único processo `wg`/`join`/`seed` por máquina.
 - **Permissões**: criar TUN exige CAP_NET_ADMIN — no PoC roda com `sudo`; em produção, avaliar `cap_net_admin` no binário ou netstack sem TUN.
 
 ---
