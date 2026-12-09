@@ -26,6 +26,9 @@ type Server struct {
 	self     *pb.PeerInfo         // nossa identidade WG (para heartbeat)
 	presence map[string]time.Time // último sinal de vida por ip_fixo
 	online   map[string]bool      // último estado reportado
+	offline  map[string]time.Time // desde quando está offline (para eviction)
+
+	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
 
 // NewServer cria o servidor de malha. peersIniciais são configurados
@@ -33,10 +36,12 @@ type Server struct {
 func NewServer(node *wg.Node, myIP string, port int, peersIniciais []*pb.PeerInfo) *Server {
 	s := &Server{
 		node: node, myIP: myIP, port: port,
-		peers: map[string]*pb.PeerInfo{},
+		peers:    map[string]*pb.PeerInfo{},
 		presence: map[string]time.Time{},
 		online:   map[string]bool{},
+		offline:  map[string]time.Time{},
 	}
+	s.evictAfter = 10 * time.Minute
 	for _, p := range peersIniciais {
 		if p.IpFixo != "" {
 			s.peers[p.IpFixo] = p
@@ -172,6 +177,7 @@ func (s *Server) touch(ipFixo string) {
 	}
 	s.mu.Lock()
 	s.presence[ipFixo] = time.Now()
+	delete(s.offline, ipFixo)
 	s.mu.Unlock()
 }
 
@@ -184,6 +190,11 @@ func (s *Server) setOnline(ipFixo string, online bool) {
 	s.mu.Lock()
 	prev, seen := s.online[ipFixo]
 	s.online[ipFixo] = online
+	if online {
+		delete(s.offline, ipFixo)
+	} else if !seen || prev {
+		s.offline[ipFixo] = time.Now()
+	}
 	s.mu.Unlock()
 	if (online && !seen) || (seen && prev != online) {
 		fmt.Fprintf(os.Stderr, "presença: %s %s\n", ipFixo, map[bool]string{true: "online", false: "offline"}[online])
@@ -235,15 +246,46 @@ func (s *Server) sweepPresence(timeout time.Duration) {
 		s.mu.Lock()
 		if s.online[ip] {
 			s.online[ip] = false
+			s.offline[ip] = now
 			s.mu.Unlock()
 			fmt.Fprintf(os.Stderr, "presença: %s offline (sem heartbeat)\n", ip)
 		} else {
+			if _, ok := s.offline[ip]; !ok {
+				s.offline[ip] = now
+			}
 			s.mu.Unlock()
 		}
 		// evita crescer sem bound: esquece o timestamp velho
 		s.mu.Lock()
 		delete(s.presence, ip)
 		s.mu.Unlock()
+	}
+	s.evictPeers(now)
+}
+
+// evictPeers remove da tabela peers offline há mais de evictAfter.
+// A config WG/rota é mantida — se o peer voltar, qualquer envelope
+// seu (heartbeat, announce) o readiciona via addPeer.
+func (s *Server) evictPeers(now time.Time) {
+	if s.evictAfter <= 0 {
+		return
+	}
+	s.mu.Lock()
+	var evicted []string
+	for ip, since := range s.offline {
+		if now.Sub(since) > s.evictAfter {
+			evicted = append(evicted, ip)
+		}
+	}
+	for _, ip := range evicted {
+		delete(s.peers, ip)
+		delete(s.online, ip)
+		delete(s.presence, ip)
+		delete(s.offline, ip)
+	}
+	s.mu.Unlock()
+	for _, ip := range evicted {
+		fmt.Fprintf(os.Stderr, "peer %s removido (offline > %s)\n", ip, s.evictAfter)
 	}
 }
 

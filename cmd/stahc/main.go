@@ -412,8 +412,46 @@ func cmdSeed(args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "seed WG no ar — %s (%d peers)\n", *addr, len(peersCfg))
 
-	// 2. Servidor de malha (chat + peer exchange).
+	// 2. Bootstrap de resgate — criado antes da malha: os membros
+	// persistidos no state reconstroem WG + peers no restart.
 	myIP := strings.SplitN(*addr, "/", 2)[0]
+	var b *redeem.Bootstrap
+	if *redeemAddr != "" {
+		var err error
+		b, err = redeem.NewBootstrapStateful(parseMembers(*members), *stateFile)
+		if err != nil {
+			return err
+		}
+		defer b.Close()
+	}
+
+	// Membros registrados no bootstrap que não estão no -peer estático:
+	// hot-add no WG + entram na malha (restart não perde a malha).
+	seenIP := map[string]bool{}
+	for _, pc := range peersCfg {
+		seenIP[strings.SplitN(pc.cidr, "/", 2)[0]] = true
+	}
+	if b != nil {
+		for _, m := range b.Members() {
+			if m.IpFixo == "" || m.IpFixo == myIP || seenIP[m.IpFixo] ||
+				m.WgPubkey == "" || m.Endpoint == "" {
+				continue
+			}
+			cidr := m.IpFixo + "/128"
+			if err := node.AddPeer(m.WgPubkey, m.Endpoint, cidr, 25); err != nil {
+				fmt.Fprintf(os.Stderr, "membro %s: %v\n", m.IpFixo, err)
+				continue
+			}
+			if err := node.AddRoute(cidr); err != nil {
+				fmt.Fprintf(os.Stderr, "rota %s: %v\n", cidr, err)
+			}
+			seenIP[m.IpFixo] = true
+			peersCfg = append(peersCfg, struct{ pub, ep, cidr string }{m.WgPubkey, m.Endpoint, cidr})
+			fmt.Fprintf(os.Stderr, "membro restaurado: %s\n", m.IpFixo)
+		}
+	}
+
+	// 3. Servidor de malha (chat + peer exchange + presença).
 	initial := peersInfoFromCfg(peersCfg)
 	var srv *mesh.Server
 	if *meshPort > 0 {
@@ -433,16 +471,11 @@ func cmdSeed(args []string) error {
 		go srv.Serve(ln)
 	}
 
-	// 3. Bootstrap de resgate — OnJoin injeta o novo membro na malha.
-	if *redeemAddr != "" {
-		b, err := redeem.NewBootstrapStateful(parseMembers(*members), *stateFile)
-		if err != nil {
-			return err
-		}
+	// 4. Listen do bootstrap + OnJoin injeta o novo membro na malha.
+	if b != nil {
 		if err := b.Listen(*redeemAddr); err != nil {
 			return err
 		}
-		defer b.Close()
 		b.OnJoin = func(p *pb.PeerInfo) {
 			fmt.Fprintf(os.Stderr, "join: %s wg=%s ep=%s\n", p.IpFixo, p.WgPubkey, p.Endpoint)
 			if srv != nil {
