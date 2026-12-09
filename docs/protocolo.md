@@ -24,17 +24,21 @@ Regras:
 
 ---
 
-## 2. Handshake de resgate (Noise XX)
+## 2. Convite-pacote e handshake de resgate (Noise XX)
 
-Antes de existir túnel WireGuard, o resgate usa **Noise XX**:
+Modelo: **o convite É o aplicativo empacotado** (relatorio §2.2). A estação emissora gera a identidade do novo membro, reserva o IP fixo, embute endpoints e regras, e distribui um pacote criptografado via downloader público.
+
+No handshake Noise XX o novo peer **já possui** sua identidade (embarcada no pacote) — não gera nada no resgate:
 
 ```
-Novo peer ──► bootstrap node:  id_convite + credencial + chave_ed25519_pub + hw_fingerprint
-Bootstrap  ──► novo peer:     IP fixo fd00:stahc::X + config WireGuard + peers iniciais
+Novo peer (do pacote) ──► bootstrap node:  id_convite + credencial + chave_ed25519_pub + hw_fingerprint
+Bootstrap  ──► novo peer:     confirmação + peers iniciais + registro replicado
              (ou entrada no honeypot / aviso / bloqueio — ver §4)
 ```
 
-O `hw_fingerprint` viaja dentro do handshake Noise — nunca em claro.
+- O IP fixo `fd00:stahc::X` é **reservado na emissão** e viaja no pacote — o bootstrap só confirma, não atribui.
+- A `hw_fingerprint` é coletada no primeiro boot e enviada no resgate; o pacote já carrega uma estimativa para comparação.
+- Todo o tráfego do handshake viaja dentro do Noise XX — credencial e fingerprint nunca em claro.
 
 ---
 
@@ -100,7 +104,7 @@ VM detectada → **honeypot direto** (Nível 2 da resposta graduada), sem perío
 
 | Situação | Resposta |
 |---|---|
-| Convite válido, primeiro uso | IP fixo + config WG + peers iniciais |
+| Convite válido, primeiro uso | Confirmação + peers iniciais + registro replicado |
 | Convite já resgatado / ID ocupado / chave duplicada | **Observação** (§3.2 nível 0) — respostas plausíveis, coleta de telemetria |
 | Intenções benignas detectadas | **Aviso** (nível 1) — orienta sem bloquear |
 | VM detectada | **Honeypot imediato** (nível 2) |

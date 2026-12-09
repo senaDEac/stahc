@@ -75,53 +75,48 @@ O **stahc** é um mensageiro **peer-to-peer** com aparência retrô de MSN Messe
 
 ### 2.2 Identidade e convite
 
-Cada usuário tem um **par de chaves Ed25519** gerado localmente (a chave privada nunca sai da máquina).
+Cada usuário tem um **par de chaves Ed25519**. No modelo convite-pacote (§2.2), a chave é gerada pela estação emissora e embarcada no pacote — a privada viaja somente dentro do pacote criptografado e nunca é exposta em claro.
 
-Modelo adotado (alinhado com §3.1/§3.7): **o convite é apenas credencial de uso único + endpoints de bootstrap distribuídos**. O novo membro gera seu próprio par Ed25519/WireGuard localmente e apresenta a chave pública **no resgate** — a chave privada nunca trafega nem é conhecida por quem emitiu o convite.
-
-Um convite contém:
+Modelo adotado (alinhado com §3.1/§3.7): **o convite É o aplicativo empacotado**. Não existe "baixar app + inserir convite" — a estação que emite o convite gera um pacote autocontido com identidade, endpoints de bootstrap, regras e binários já configurados, e o distribui.
 
 ```
-┌─ CONVITE STAHC ─────────────────────────────┐
-│ id_convite:        uuid (uso único)          │
-│ endpoints:         IP:porta de bootstrap     │
-│                    (lista — qualquer peer    │
-│                     online pode resgatar)    │
-│ credencial:        token de resgate          │
-│ expira_em:         timestamp                 │
-│ assinatura:        Ed25519 do emissor        │
-└─────────────────────────────────────────────┘
+┌─ CONVITE-PACOTE STAHC ─────────────────────────┐
+│ pacote:       app + identidade do novo membro  │
+│               + tabelas de endereço (IP fixo)  │
+│               + endpoints de bootstrap         │
+│               + regras/protocolo válidos       │
+│               + assets necessários             │
+│ formato:      7z (ou equivalente)              │
+│ entrega:      downloader público → link ao dst │
+│ uso único:    credencial de resgate interna    │
+│ assinatura:   Ed25519 do emissor               │
+└────────────────────────────────────────────────┘
 ```
 
-Fluxo de resgate:
+Fluxo de onboarding:
 
 ```
-Novo usuário                        Peer bootstrap (qualquer membro)
-     │                                          │
-     │  gera par Ed25519 + par WireGuard        │
-     │  localmente (privadas nunca saem)        │
-     │                                          │
-     │  conecta em um endpoint de bootstrap     │
-     │  (qualquer peer online da lista)         │
-     │  apresenta: id_convite + credencial      │
-     │  + chave_pública_ed25519                 │
-     │ ────────────────────────────────────────►│
-     │                                          │  valida convite
-     │                                          │  (uso único → marca
-     │                                          │   como resgatado)
-     │                                          │  atribui IP fixo
-     │                                          │  fd00:stahc::X
-     │  recebe: IP fixo + config WireGuard      │
-     │  + peers autorizados iniciais            │
-     │ ◄────────────────────────────────────────│
-     │                                          │
-     │  entra na malha já dentro do túnel WG    │
+Estação emissora                    Destinatário
+     │                                   │
+     │  gera identidade do novo membro   │
+     │  + IP fixo reservado + endpoints  │
+     │  empacota app configurado (7z)    │
+     │  publica em downloader público   │
+     │  envia link ao destinatário ─────►│
+     │                                   │  baixa, extrai, executa
+     │                                   │  app abre → já está na malha
+     │                                   │  fecha ao sair
+     │  (nenhum contato com máquinas pai │
+     │   é necessário — bootstrap é       │
+     │   distribuído, §3.5)               │
 ```
 
-- Tentativa de reuso de convite/IP/chave → **resposta graduada** (§3.2): nunca rejeição seca — o peer é observado antes de qualquer bloqueio.
+- O novo membro **já entra na rede protegida direto**: tabelas de endereço, ID e protocolos válidos vêm no pacote — zero configuração manual.
+- **Arquivos em repouso no disco**: tudo que for possível compactar vai em 7z com senha única compilada no app (só o usuário e o desenvolvedor conhecem). O app abre no uso e fecha ao sair — proteção casual contra bisbilhotagem, não segurança contra engenharia reversa.
+- O pacote pode ser baixado por **qualquer pessoa com o link** — a credencial de uso único + resposta graduada (§3.2) tratam replays e curiosos.
 - O registro de resgates é **distribuído e replicado** entre os peers online (gossip); nenhum nó é o único registrador. Convites são emitidos por qualquer membro e validados contra o registro replicado — os seeds Matrix não têm privilégio nesse papel (§3.3/§3.4).
 
-**Por que endpoints distribuídos?** Não existe "o seed": os pais ficam desligados a maior parte do tempo e **tudo** — registro de resgates, diretório, updates, assets — vive espalhado pelas máquinas da malha. O convite carrega uma lista de bootstrap nodes; qualquer peer online pode resgatar, atribuir IP e replicar o registro. O seed é apenas um peer com build de referência, indistinguível dos demais.
+**Por que pacote autocontido?** Elimina o maior atrito do onboarding P2P (instalar app + configurar convite). O link público funciona porque a segurança está na credencial única e na resposta graduada — não no sigilo do link. O seed é apenas um peer com build de referência, indistinguível dos demais.
 
 ### 2.3 Descoberta estilo torrent (restrita)
 
