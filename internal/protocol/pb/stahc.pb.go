@@ -348,8 +348,9 @@ type RedeemRequest struct {
 	Credencial      string                 `protobuf:"bytes,2,opt,name=credencial,proto3" json:"credencial,omitempty"`
 	ChaveEd25519Pub string                 `protobuf:"bytes,3,opt,name=chave_ed25519_pub,json=chaveEd25519Pub,proto3" json:"chave_ed25519_pub,omitempty"` // gerada localmente pelo novo peer
 	HwFingerprint   *HwFingerprint         `protobuf:"bytes,4,opt,name=hw_fingerprint,json=hwFingerprint,proto3" json:"hw_fingerprint,omitempty"`
-	Convite         string                 `protobuf:"bytes,5,opt,name=convite,proto3" json:"convite,omitempty"`                   // convite serializado completo (valida assinatura/expiração)
-	WgPubkey        string                 `protobuf:"bytes,6,opt,name=wg_pubkey,json=wgPubkey,proto3" json:"wg_pubkey,omitempty"` // chave pública WireGuard do novo membro
+	Convite         string                 `protobuf:"bytes,5,opt,name=convite,proto3" json:"convite,omitempty"`                         // convite serializado completo (valida assinatura/expiração)
+	WgPubkey        string                 `protobuf:"bytes,6,opt,name=wg_pubkey,json=wgPubkey,proto3" json:"wg_pubkey,omitempty"`       // chave pública WireGuard do novo membro
+	WgEndpoint      string                 `protobuf:"bytes,7,opt,name=wg_endpoint,json=wgEndpoint,proto3" json:"wg_endpoint,omitempty"` // endpoint WG público reportado (IP:porta)
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -422,6 +423,13 @@ func (x *RedeemRequest) GetConvite() string {
 func (x *RedeemRequest) GetWgPubkey() string {
 	if x != nil {
 		return x.WgPubkey
+	}
+	return ""
+}
+
+func (x *RedeemRequest) GetWgEndpoint() string {
+	if x != nil {
+		return x.WgEndpoint
 	}
 	return ""
 }
@@ -733,7 +741,7 @@ const file_stahc_proto_rawDesc = "" +
 	"\x0eemissor_pubkey\x18\x05 \x01(\tR\remissorPubkey\x12\x1e\n" +
 	"\n" +
 	"assinatura\x18\x06 \x01(\tR\n" +
-	"assinatura\"\xee\x01\n" +
+	"assinatura\"\x8f\x02\n" +
 	"\rRedeemRequest\x12\x1d\n" +
 	"\n" +
 	"id_convite\x18\x01 \x01(\tR\tidConvite\x12\x1e\n" +
@@ -743,7 +751,9 @@ const file_stahc_proto_rawDesc = "" +
 	"\x11chave_ed25519_pub\x18\x03 \x01(\tR\x0fchaveEd25519Pub\x12;\n" +
 	"\x0ehw_fingerprint\x18\x04 \x01(\v2\x14.stahc.HwFingerprintR\rhwFingerprint\x12\x18\n" +
 	"\aconvite\x18\x05 \x01(\tR\aconvite\x12\x1b\n" +
-	"\twg_pubkey\x18\x06 \x01(\tR\bwgPubkey\"\\\n" +
+	"\twg_pubkey\x18\x06 \x01(\tR\bwgPubkey\x12\x1f\n" +
+	"\vwg_endpoint\x18\a \x01(\tR\n" +
+	"wgEndpoint\"\\\n" +
 	"\bPeerInfo\x12\x1b\n" +
 	"\twg_pubkey\x18\x01 \x01(\tR\bwgPubkey\x12\x1a\n" +
 	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x17\n" +

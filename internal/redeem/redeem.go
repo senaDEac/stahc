@@ -25,6 +25,11 @@ type Bootstrap struct {
 	members      []*pb.PeerInfo  // malha atual (seed inicial + resgatados)
 	fingerprints map[string]*pb.HwFingerprint
 	nextIP       int // contador simples para PoC
+
+	// OnJoin é chamado após resgate bem-sucedido com o PeerInfo do
+	// novo membro — o chamador (seed membro da malha) deve fazer
+	// hot-add no WG, pois o bootstrap é quem primeiro conhece o peer.
+	OnJoin func(p *pb.PeerInfo)
 }
 
 // NewBootstrapKey gera o par de chaves do bootstrap.
@@ -92,21 +97,25 @@ func (b *Bootstrap) handle(c net.Conn) {
 		return
 	}
 
-	resp := b.validate(req)
+	resp, joined := b.validate(req)
 	raw, _ := proto.Marshal(resp)
 	sess.Send(raw)
+	if joined != nil && b.OnJoin != nil {
+		go b.OnJoin(joined)
+	}
 }
 
 // validate aplica as regras do resgate (PoC: registro em memória,
 // sem honeypot — resposta graduada é stub).
-func (b *Bootstrap) validate(req *pb.RedeemRequest) *pb.RedeemResponse {
+// Retorna a resposta e, em caso de sucesso, o PeerInfo do novo membro.
+func (b *Bootstrap) validate(req *pb.RedeemRequest) (*pb.RedeemResponse, *pb.PeerInfo) {
 	// Valida assinatura + expiração do convite serializado.
 	inv, err := invite.Parse(req.Convite)
 	if err != nil || inv.IdConvite != req.IdConvite || inv.Credencial != req.Credencial {
-		return &pb.RedeemResponse{} // rejeição silenciosa
+		return &pb.RedeemResponse{}, nil // rejeição silenciosa
 	}
 	if invite.Expired(inv) {
-		return &pb.RedeemResponse{}
+		return &pb.RedeemResponse{}, nil
 	}
 
 	b.mu.Lock()
@@ -114,7 +123,7 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest) *pb.RedeemResponse {
 
 	if b.redeemed[req.IdConvite] {
 		// Reuso → resposta graduada (PoC: resposta vazia; honeypot futuro)
-		return &pb.RedeemResponse{}
+		return &pb.RedeemResponse{}, nil
 	}
 
 	b.redeemed[req.IdConvite] = true
@@ -127,13 +136,16 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest) *pb.RedeemResponse {
 
 	peers := append([]*pb.PeerInfo(nil), b.members...)
 
-	// Registra o novo membro na malha (endpoint virá por report futuro;
-	// no PoC fica vazio — WG roaming aprende quando ele falar).
+	// Registra o novo membro na malha. Endpoint vem do report do
+	// próprio membro (WG roaming resolve mudanças futuras).
+	var joined *pb.PeerInfo
 	if req.WgPubkey != "" {
-		b.members = append(b.members, &pb.PeerInfo{
+		joined = &pb.PeerInfo{
 			WgPubkey: req.WgPubkey,
+			Endpoint: req.WgEndpoint,
 			IpFixo:   ip,
-		})
+		}
+		b.members = append(b.members, joined)
 	}
 
 	return &pb.RedeemResponse{
@@ -141,7 +153,7 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest) *pb.RedeemResponse {
 		ConfigWireguard: []byte("poc"),
 		PeersIniciais:   []string{"fd00:57ac::1"},
 		Peers:           peers,
-	}
+	}, joined
 }
 
 // RedeemResult é o resultado do resgate pelo novo membro.
@@ -156,8 +168,8 @@ func (r *RedeemResult) Close() error { return r.Session.Close() }
 
 // Do executa o resgate: conecta, handshake XX, envia RedeemRequest
 // como payload da última mensagem do handshake, recebe RedeemResponse.
-// wgPubB64: chave pública WireGuard do novo membro (vai no registro).
-func Do(addr, inviteStr, memberPubB64, wgPubB64 string, fp *pb.HwFingerprint, expectBootstrapPub []byte) (*RedeemResult, error) {
+// wgPubB64/wgEndpoint: chave pública e endpoint WG do novo membro.
+func Do(addr, inviteStr, memberPubB64, wgPubB64, wgEndpoint string, fp *pb.HwFingerprint, expectBootstrapPub []byte) (*RedeemResult, error) {
 	inv, err := invite.Parse(inviteStr)
 	if err != nil {
 		return nil, fmt.Errorf("convite inválido: %w", err)
@@ -184,6 +196,7 @@ func Do(addr, inviteStr, memberPubB64, wgPubB64 string, fp *pb.HwFingerprint, ex
 		HwFingerprint:   fp,
 		Convite:         inviteStr,
 		WgPubkey:        wgPubB64,
+		WgEndpoint:      wgEndpoint,
 	}
 	payload, _ := proto.Marshal(req)
 

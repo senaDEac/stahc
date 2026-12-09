@@ -34,33 +34,42 @@ func (n *Node) Configure(addrCIDR string, routes []string) error {
 	}
 
 	for _, r := range routes {
-		p, err := netip.ParsePrefix(r)
-		if err != nil {
-			return fmt.Errorf("rota inválida %q: %w", r, err)
-		}
-		raw := p.Addr().As16()
-		route := &netlink.Route{
-			Dst:       &net.IPNet{IP: raw[:], Mask: net.CIDRMask(p.Bits(), 128)},
-			LinkIndex: link.Attrs().Index,
-		}
-		if err := netlink.RouteReplace(route); err != nil {
-			return fmt.Errorf("route %s: %w", r, err)
-		}
-		// Verifica se a rota persistiu
-		routes, err := netlink.RouteListFiltered(netlink.FAMILY_V6,
-			&netlink.Route{LinkIndex: link.Attrs().Index}, netlink.RT_FILTER_OIF)
-		if err != nil {
-			return fmt.Errorf("route list: %w", err)
-		}
-		found := false
-		for _, rt := range routes {
-			if rt.Dst != nil && rt.Dst.String() == p.String() {
-				found = true
-			}
-		}
-		if !found {
-			return fmt.Errorf("rota %s não persistiu (link index %d)", r, link.Attrs().Index)
+		if err := n.AddRoute(r); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// AddRoute adiciona (ou substitui) uma rota CIDR via a interface do nó.
+// Usado no configure inicial e no hot-add de peers via PEER_EXCHANGE.
+func (n *Node) AddRoute(cidr string) error {
+	link, err := netlink.LinkByName(n.name)
+	if err != nil {
+		return fmt.Errorf("link %s: %w", n.name, err)
+	}
+	p, err := netip.ParsePrefix(cidr)
+	if err != nil {
+		return fmt.Errorf("rota inválida %q: %w", cidr, err)
+	}
+	raw := p.Addr().As16()
+	route := &netlink.Route{
+		Dst:       &net.IPNet{IP: raw[:], Mask: net.CIDRMask(p.Bits(), 128)},
+		LinkIndex: link.Attrs().Index,
+	}
+	if err := netlink.RouteReplace(route); err != nil {
+		return fmt.Errorf("route %s: %w", cidr, err)
+	}
+	// Verifica se a rota persistiu
+	routes, err := netlink.RouteListFiltered(netlink.FAMILY_V6,
+		&netlink.Route{LinkIndex: link.Attrs().Index}, netlink.RT_FILTER_OIF)
+	if err != nil {
+		return fmt.Errorf("route list: %w", err)
+	}
+	for _, rt := range routes {
+		if rt.Dst != nil && rt.Dst.String() == p.String() {
+			return nil
+		}
+	}
+	return fmt.Errorf("rota %s não persistiu (link index %d)", cidr, link.Attrs().Index)
 }

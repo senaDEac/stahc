@@ -59,6 +59,7 @@ message RedeemRequest {
   HwFingerprint hw_fingerprint = 4;
   string convite = 5;           // convite serializado completo (valida assinatura/expiração)
   string wg_pubkey = 6;         // chave pública WireGuard do novo membro
+  string wg_endpoint = 7;       // endpoint WG público reportado (IP:porta)
 }
 
 // PeerInfo descreve um membro da malha para configuração WG.

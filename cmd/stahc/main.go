@@ -14,6 +14,7 @@ import (
 	"stahc/internal/crypto"
 	"stahc/internal/hw"
 	"stahc/internal/invite"
+	"stahc/internal/mesh"
 	"stahc/internal/protocol"
 	pb "stahc/internal/protocol/pb"
 	"stahc/internal/redeem"
@@ -34,6 +35,7 @@ comandos:
   redeemd   sobe bootstrap de resgate (Noise XX)
   redeem    resgata um convite no bootstrap
   join      resgata convite e entra na malha WG
+  seed      seed completo: WG + resgate + malha (emite convites)
 
 flags do invite:
   -endpoints  lista IP:porta de bootstrap separada por vírgula
@@ -68,6 +70,8 @@ func main() {
 		err = cmdRedeem(os.Args[2:])
 	case "join":
 		err = cmdJoin(os.Args[2:])
+	case "seed":
+		err = cmdSeed(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -154,6 +158,7 @@ func cmdWG(args []string) error {
 	listen := fs.Int("listen", 51820, "porta UDP de escuta")
 	addr := fs.String("addr", "", "endereço IPv6 do túnel (ex.: fd00:57ac::1/128)")
 	peers := fs.String("peer", "", "peers: pub,endpoint,cidr separados por ';' para vários")
+	meshPort := fs.Int("mesh", 7777, "porta TCP da malha (chat/peer-exchange); 0 desativa")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -199,6 +204,133 @@ func cmdWG(args []string) error {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "endereço %s atribuído a %s — túnel ativo (Ctrl+C para sair)\n", *addr, *name)
+
+	if *meshPort > 0 {
+		return serveMesh(node, *addr, *meshPort, peersInfoFromCfg(peersCfg))
+	}
+	node.Wait()
+	return nil
+}
+
+// peersInfoFromCfg converte a config -peer em PeerInfo para o mesh.Server.
+func peersInfoFromCfg(cfg []struct{ pub, ep, cidr string }) []*pb.PeerInfo {
+	out := make([]*pb.PeerInfo, 0, len(cfg))
+	for _, pc := range cfg {
+		out = append(out, &pb.PeerInfo{
+			WgPubkey: pc.pub,
+			Endpoint: pc.ep,
+			IpFixo:   strings.SplitN(pc.cidr, "/", 2)[0],
+		})
+	}
+	return out
+}
+
+// serveMesh sobe o listener de malha no IP do túnel e despacha envelopes.
+func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo) error {
+	myIP := strings.SplitN(addrCIDR, "/", 2)[0]
+	ln, err := protocol.Listen(mesh.Addr(myIP, port))
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	fmt.Fprintf(os.Stderr, "malha ouvindo em %s\n", ln.Addr())
+	srv := mesh.NewServer(node, myIP, port, initial)
+	return srv.Serve(ln)
+}
+
+// cmdSeed sobe um seed completo: nó WG + bootstrap de resgate + malha.
+// É o único que registra convites; membros não emitem (relatorio §3.4).
+// No resgate bem-sucedido, faz hot-add do novo peer no WG e repassa
+// via gossip — o novo membro nasce alcançável sem passo manual.
+// Ex.: stahc seed -name stahc0 -priv <b64> -listen 51820 \
+//       -addr fd00:57ac::2/128 -redeem :9997 \
+//       -peer "PUB,100.100.51.5:51820,fd00:57ac::1/128" \
+//       -member "PUB,100.100.51.5:51820,fd00:57ac::1"
+func cmdSeed(args []string) error {
+	fs := flag.NewFlagSet("seed", flag.ExitOnError)
+	name := fs.String("name", "stahc0", "nome da interface TUN")
+	priv := fs.String("priv", "", "chave privada WG (base64)")
+	listen := fs.Int("listen", 51820, "porta UDP WG")
+	addr := fs.String("addr", "", "endereço IPv6 do túnel (ex.: fd00:57ac::2/128)")
+	peers := fs.String("peer", "", "peers WG estáticos: pub,endpoint,cidr por ';'")
+	redeemAddr := fs.String("redeem", "", "endereço TCP do bootstrap de resgate")
+	members := fs.String("member", "", "membros seed da malha: wgpub,endpoint,ip por ';'")
+	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *priv == "" || *addr == "" {
+		return fmt.Errorf("informe -priv e -addr")
+	}
+	if runtime.GOOS != "linux" {
+		return fmt.Errorf("seed só implementado para linux por ora")
+	}
+
+	// 1. Nó WG (igual cmdWG).
+	node, err := wg.NewNode(*name, *priv, *listen)
+	if err != nil {
+		return err
+	}
+	defer node.Close()
+
+	peersCfg := []struct{ pub, ep, cidr string }{}
+	if *peers != "" {
+		for _, p := range strings.Split(*peers, ";") {
+			parts := strings.Split(strings.TrimSpace(p), ",")
+			if len(parts) != 3 {
+				return fmt.Errorf("peer mal formado: %s", p)
+			}
+			pub, ep, cidr := strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2])
+			if err := node.AddPeer(pub, ep, cidr, 25); err != nil {
+				return err
+			}
+			peersCfg = append(peersCfg, struct{ pub, ep, cidr string }{pub, ep, cidr})
+		}
+	}
+	routeCIDRs := make([]string, 0, len(peersCfg))
+	for _, pc := range peersCfg {
+		routeCIDRs = append(routeCIDRs, pc.cidr)
+	}
+	if err := node.Configure(*addr, routeCIDRs); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "seed WG no ar — %s (%d peers)\n", *addr, len(peersCfg))
+
+	// 2. Servidor de malha (chat + peer exchange).
+	myIP := strings.SplitN(*addr, "/", 2)[0]
+	initial := peersInfoFromCfg(peersCfg)
+	var srv *mesh.Server
+	if *meshPort > 0 {
+		ln, err := protocol.Listen(mesh.Addr(myIP, *meshPort))
+		if err != nil {
+			return err
+		}
+		defer ln.Close()
+		srv = mesh.NewServer(node, myIP, *meshPort, initial)
+		fmt.Fprintf(os.Stderr, "malha ouvindo em %s\n", ln.Addr())
+		go srv.Serve(ln)
+	}
+
+	// 3. Bootstrap de resgate — OnJoin injeta o novo membro na malha.
+	if *redeemAddr != "" {
+		b, kp, err := redeem.NewBootstrapKey(parseMembers(*members))
+		if err != nil {
+			return err
+		}
+		if err := b.Listen(*redeemAddr); err != nil {
+			return err
+		}
+		defer b.Close()
+		b.OnJoin = func(p *pb.PeerInfo) {
+			fmt.Fprintf(os.Stderr, "join: %s wg=%s ep=%s\n", p.IpFixo, p.WgPubkey, p.Endpoint)
+			if srv != nil {
+				srv.Learn(p) // hot-add + gossip aos demais peers
+			}
+		}
+		fmt.Fprintf(os.Stderr, "bootstrap de resgate em %s — pubkey: %s\n",
+			*redeemAddr, base64.StdEncoding.EncodeToString(kp.Public))
+		go b.Serve()
+	}
 
 	node.Wait()
 	return nil
@@ -360,7 +492,7 @@ func cmdRedeem(args []string) error {
 		expect = raw
 	}
 
-	res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), "", fp, expect)
+	res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), "", "", fp, expect)
 	if err != nil {
 		return err
 	}
@@ -389,7 +521,9 @@ func cmdJoin(args []string) error {
 	inv := fs.String("invite", "", "convite serializado")
 	name := fs.String("name", "stahc1", "nome da interface TUN")
 	listen := fs.Int("listen", 51821, "porta UDP WG")
+	endpoint := fs.String("endpoint", "", "endpoint WG público a reportar (IP:porta)")
 	expectPub := fs.String("expect-pub", "", "pubkey DH25519 esperada do bootstrap (b64)")
+	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -424,7 +558,7 @@ func cmdJoin(args []string) error {
 	}
 
 	// 2. Resgata o convite (Noise XX).
-	res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), wgPub, fp, expect)
+	res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), wgPub, *endpoint, fp, expect)
 	if err != nil {
 		return err
 	}
@@ -460,6 +594,22 @@ func cmdJoin(args []string) error {
 
 	fmt.Fprintf(os.Stderr, "nó %s no ar — %s (%d peers) — túnel ativo\n",
 		*name, addrCIDR, len(routes))
-	node.Wait()
-	return nil
+
+	if *meshPort <= 0 {
+		node.Wait()
+		return nil
+	}
+
+	// 4. Anuncia nosso PeerInfo aos peers e serve a malha.
+	myIP := res.Resp.IpFixo
+	me := &pb.PeerInfo{WgPubkey: wgPub, Endpoint: *endpoint, IpFixo: myIP}
+	for _, p := range res.Resp.Peers {
+		if p.IpFixo == "" {
+			continue
+		}
+		if err := mesh.Announce(me, p.IpFixo, *meshPort); err != nil {
+			fmt.Fprintf(os.Stderr, "announce para %s: %v\n", p.IpFixo, err)
+		}
+	}
+	return serveMesh(node, addrCIDR, *meshPort, res.Resp.Peers)
 }
