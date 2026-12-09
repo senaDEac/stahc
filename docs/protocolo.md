@@ -40,7 +40,26 @@ Bootstrap  ──► novo peer:     confirmação + peers iniciais + registro re
 - A `hw_fingerprint` é coletada no primeiro boot e enviada no resgate; o pacote já carrega uma estimativa para comparação.
 - Todo o tráfego do handshake viaja dentro do Noise XX — credencial e fingerprint nunca em claro.
 
-### 2.1 Criptografia do pacote e arquivos em repouso
+### 2.1 Backup e restauração de identidade
+
+O backup é um **arquivo local criptografado** que o usuário guarda/sincroniza na nuvem de sua preferência (Dropbox, GDrive, etc.). O stahc não tem servidor de backup — só sugere um local de salvamento.
+
+```
+backup.stahc = blob criptografado contendo:
+  • par de chaves Ed25519 (identidade)
+  • IP fixo fd00:stahc::X reservado
+  • lista de contatos e vínculos
+  • config local relevante
+
+chave do blob = derivada de frase de recuperação (BIP39-style)
+               via Argon2id — nunca viaja, nunca é armazenada
+```
+
+**Restauração**: instalar pacote base → app pede a frase de recuperação → deriva a chave → descriptografa o blob → restaura identidade e contatos. Não há download automático: o usuário aponta o arquivo.
+
+**Regra dura**: se o usuário perder a frase de recuperação **ou** o arquivo de backup, a identidade se foi — recomeça do zero via novo convite-pacote. Não existe recuperação por terceiros: a confiança é pessoal, não institucional.
+
+### 2.2 Criptografia do pacote e arquivos em repouso
 
 Decisão: a senha do compactador **não é global** — é derivada por pacote:
 
