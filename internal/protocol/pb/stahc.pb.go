@@ -441,8 +441,9 @@ func (x *RedeemRequest) GetWgEndpoint() string {
 type PeerInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WgPubkey      string                 `protobuf:"bytes,1,opt,name=wg_pubkey,json=wgPubkey,proto3" json:"wg_pubkey,omitempty"`
-	Endpoint      string                 `protobuf:"bytes,2,opt,name=endpoint,proto3" json:"endpoint,omitempty"`           // IP:porta público reportado
-	IpFixo        string                 `protobuf:"bytes,3,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"` // fd00:57ac::X
+	Endpoint      string                 `protobuf:"bytes,2,opt,name=endpoint,proto3" json:"endpoint,omitempty"`                 // IP:porta público reportado
+	IpFixo        string                 `protobuf:"bytes,3,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"`       // fd00:57ac::X
+	IdPubkey      string                 `protobuf:"bytes,4,opt,name=id_pubkey,json=idPubkey,proto3" json:"id_pubkey,omitempty"` // chave pública Ed25519 do membro (assina BLOCK_NOTICE etc.)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -494,6 +495,13 @@ func (x *PeerInfo) GetEndpoint() string {
 func (x *PeerInfo) GetIpFixo() string {
 	if x != nil {
 		return x.IpFixo
+	}
+	return ""
+}
+
+func (x *PeerInfo) GetIdPubkey() string {
+	if x != nil {
+		return x.IdPubkey
 	}
 	return ""
 }
@@ -1252,11 +1260,12 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\aconvite\x18\x05 \x01(\tR\aconvite\x12\x1b\n" +
 	"\twg_pubkey\x18\x06 \x01(\tR\bwgPubkey\x12\x1f\n" +
 	"\vwg_endpoint\x18\a \x01(\tR\n" +
-	"wgEndpoint\"\\\n" +
+	"wgEndpoint\"y\n" +
 	"\bPeerInfo\x12\x1b\n" +
 	"\twg_pubkey\x18\x01 \x01(\tR\bwgPubkey\x12\x1a\n" +
 	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x17\n" +
-	"\aip_fixo\x18\x03 \x01(\tR\x06ipFixo\"\xa2\x01\n" +
+	"\aip_fixo\x18\x03 \x01(\tR\x06ipFixo\x12\x1b\n" +
+	"\tid_pubkey\x18\x04 \x01(\tR\bidPubkey\"\xa2\x01\n" +
 	"\x0eRedeemResponse\x12\x17\n" +
 	"\aip_fixo\x18\x01 \x01(\tR\x06ipFixo\x12)\n" +
 	"\x10config_wireguard\x18\x02 \x01(\fR\x0fconfigWireguard\x12%\n" +

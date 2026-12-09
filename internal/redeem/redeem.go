@@ -248,6 +248,7 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest) (*pb.RedeemResponse, *pb.Pee
 			WgPubkey: req.WgPubkey,
 			Endpoint: req.WgEndpoint,
 			IpFixo:   ip,
+			IdPubkey: req.ChaveEd25519Pub,
 		}
 		b.members = append(b.members, joined)
 	}

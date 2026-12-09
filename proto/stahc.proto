@@ -68,6 +68,7 @@ message PeerInfo {
   string wg_pubkey = 1;
   string endpoint = 2;          // IP:porta público reportado
   string ip_fixo = 3;           // fd00:57ac::X
+  string id_pubkey = 4;         // chave pública Ed25519 do membro (assina BLOCK_NOTICE etc.)
 }
 
 // Resposta de resgate bem-sucedida.

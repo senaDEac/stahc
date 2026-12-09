@@ -3,6 +3,7 @@
 package mesh
 
 import (
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net"
@@ -12,6 +13,7 @@ import (
 
 	"stahc/internal/asset"
 	"stahc/internal/blocks"
+	"stahc/internal/crypto"
 	"stahc/internal/protocol"
 	pb "stahc/internal/protocol/pb"
 	"stahc/internal/transport/wg"
@@ -34,6 +36,7 @@ type Server struct {
 	providers   map[string]map[string]bool // hash -> ip_fixo que anunciaram ter
 	blocks      *blocks.List               // blocklist local de ip_fixo
 	knownBlocks map[string]bool            // ips já anunciados via BLOCK_NOTICE
+	signer      *crypto.Identity           // identidade Ed25519 (assina BLOCK_NOTICE)
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -171,8 +174,16 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 	}
 	s.mu.Lock()
 	if old, ok := s.peers[p.IpFixo]; ok && old.WgPubkey == p.WgPubkey {
+		// Mesmo peer: aproveita para completar campos que faltavam
+		// (ex.: id_pubkey aprendido depois via PRESENCE/announce).
+		if old.IdPubkey == "" {
+			old.IdPubkey = p.IdPubkey
+		}
+		if old.Endpoint == "" {
+			old.Endpoint = p.Endpoint
+		}
 		s.mu.Unlock()
-		return // já conhecido
+		return
 	}
 	s.peers[p.IpFixo] = p
 	s.mu.Unlock()
@@ -207,7 +218,22 @@ func (s *Server) blocked(ip string) bool {
 }
 
 // SetSelf registra nossa identidade WG — usada no heartbeat PRESENCE.
-func (s *Server) SetSelf(p *pb.PeerInfo) { s.self = p }
+func (s *Server) SetSelf(p *pb.PeerInfo) {
+	s.self = p
+	if s.signer != nil && p.IdPubkey == "" {
+		p.IdPubkey = s.signer.PublicKeyB64()
+	}
+}
+
+// SetSigner registra a identidade Ed25519 do membro: assina
+// BLOCK_NOTICE e preenche self.IdPubkey para os peers aprenderem
+// o binding ip_fixo -> chave pública.
+func (s *Server) SetSigner(id *crypto.Identity) {
+	s.signer = id
+	if s.self != nil {
+		s.self.IdPubkey = id.PublicKeyB64()
+	}
+}
 
 // Online reporta se o peer está online (visto dentro do timeout).
 func (s *Server) Online(ipFixo string, timeout time.Duration) bool {
@@ -371,7 +397,7 @@ func (s *Server) answerDirectory(c *protocol.Conn) {
 	// anunciados via ASSET_OFFER, mas o directory também os lista.
 	if s.self != nil {
 		selfEntry := &pb.PeerEntry{
-			Peer:   &pb.PeerInfo{WgPubkey: s.self.WgPubkey, IpFixo: s.myIP},
+			Peer:   &pb.PeerInfo{WgPubkey: s.self.WgPubkey, IpFixo: s.myIP, IdPubkey: s.self.IdPubkey},
 			Online: true,
 		}
 		if hashes, err := asset.List(); err == nil {
@@ -595,6 +621,7 @@ func (s *Server) broadcastNewBlocks() {
 	s.mu.Unlock()
 	for _, ip := range fresh {
 		n := &pb.BlockNotice{IpFixo: ip, De: s.myIP, EmitidoEm: time.Now().Unix()}
+		s.signBlockNotice(n)
 		for _, p := range s.Peers() {
 			if p.IpFixo != "" {
 				go SendBlockNotice(n, p.IpFixo, s.port)
@@ -603,10 +630,50 @@ func (s *Server) broadcastNewBlocks() {
 	}
 }
 
+// blockPayload é o texto canônico assinado num BLOCK_NOTICE.
+func blockPayload(bn *pb.BlockNotice) []byte {
+	return []byte(fmt.Sprintf("%s|%s|%d", bn.IpFixo, bn.De, bn.EmitidoEm))
+}
+
+// signBlockNotice assina o aviso com a identidade Ed25519 local.
+func (s *Server) signBlockNotice(bn *pb.BlockNotice) {
+	if s.signer == nil {
+		return
+	}
+	sig := s.signer.Sign(blockPayload(bn))
+	bn.Assinatura = base64.RawURLEncoding.EncodeToString(sig)
+}
+
+// verifyBlockNotice checa a assinatura contra a chave pública que o
+// emissor (bn.De) anunciou via PeerInfo.id_pubkey.
+func (s *Server) verifyBlockNotice(bn *pb.BlockNotice) bool {
+	if bn.Assinatura == "" {
+		return false
+	}
+	s.mu.Lock()
+	var pub string
+	if p, ok := s.peers[bn.De]; ok {
+		pub = p.IdPubkey
+	}
+	s.mu.Unlock()
+	if pub == "" {
+		return false // emissor desconhecido — não há como verificar
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(bn.Assinatura)
+	if err != nil {
+		return false
+	}
+	return crypto.Verify(pub, blockPayload(bn), sig) == nil
+}
+
 // addBlockNotice aplica um BLOCK_NOTICE recebido: bloqueia o ip
 // localmente (se ainda não estiver) e propaga aos demais peers.
 func (s *Server) addBlockNotice(bn *pb.BlockNotice) {
 	if bn.IpFixo == "" || bn.IpFixo == s.myIP || s.blocks == nil {
+		return
+	}
+	if !s.verifyBlockNotice(bn) {
+		fmt.Fprintf(os.Stderr, "block notice de %s ignorado: assinatura inválida\n", bn.De)
 		return
 	}
 	if s.blocks.Contains(bn.IpFixo) {
@@ -615,6 +682,12 @@ func (s *Server) addBlockNotice(bn *pb.BlockNotice) {
 	if err := s.blocks.Add(bn.IpFixo); err != nil {
 		return
 	}
+	s.mu.Lock()
+	if s.knownBlocks == nil {
+		s.knownBlocks = map[string]bool{}
+	}
+	s.knownBlocks[bn.IpFixo] = true // não reemitir como bloqueio próprio
+	s.mu.Unlock()
 	fmt.Fprintf(os.Stderr, "block: %s (aviso de %s)\n", bn.IpFixo, bn.De)
 	s.setOnline(bn.IpFixo, false)
 	for _, p := range s.Peers() {

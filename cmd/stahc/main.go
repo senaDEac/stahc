@@ -329,7 +329,11 @@ func cmdWG(args []string) error {
 
 	if *meshPort > 0 {
 		self := &pb.PeerInfo{WgPubkey: pub, IpFixo: strings.SplitN(*addr, "/", 2)[0]}
-		return serveMesh(node, *addr, *meshPort, peersInfoFromCfg(peersCfg), self, *presence, *consoleTo)
+		signer, err := crypto.LoadOrCreate()
+		if err != nil {
+			return err
+		}
+		return serveMesh(node, *addr, *meshPort, peersInfoFromCfg(peersCfg), self, signer, *presence, *consoleTo)
 	}
 	node.Wait()
 	return nil
@@ -351,7 +355,7 @@ func peersInfoFromCfg(cfg []struct{ pub, ep, cidr string }) []*pb.PeerInfo {
 // serveMesh sobe o listener de malha no IP do túnel e despacha envelopes.
 // self é nosso PeerInfo (heartbeat); presence é o intervalo do heartbeat
 // (<=0 desativa). addrCIDR no formato "fd00:57ac::X/128".
-func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo, self *pb.PeerInfo, presence time.Duration, consoleTo string) error {
+func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo, self *pb.PeerInfo, signer *crypto.Identity, presence time.Duration, consoleTo string) error {
 	myIP := strings.SplitN(addrCIDR, "/", 2)[0]
 	ln, err := protocol.Listen(mesh.Addr(myIP, port))
 	if err != nil {
@@ -361,6 +365,9 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 	fmt.Fprintf(os.Stderr, "malha ouvindo em %s\n", ln.Addr())
 	srv := mesh.NewServer(node, myIP, port, initial)
 	srv.SetSelf(self)
+	if signer != nil {
+		srv.SetSigner(signer)
+	}
 	if bl, err := blocks.Open(mustBlockPath()); err == nil {
 		srv.SetBlocks(bl)
 	}
@@ -492,6 +499,9 @@ func cmdSeed(args []string) error {
 			srv.SetSelf(&pb.PeerInfo{WgPubkey: pub, IpFixo: myIP})
 		} else {
 			fmt.Fprintf(os.Stderr, "seed: public key WG: %v\n", err)
+		}
+		if id, err := crypto.LoadOrCreate(); err == nil {
+			srv.SetSigner(id)
 		}
 		go srv.RunHeartbeat(*presence)
 		go func() {
@@ -891,7 +901,7 @@ func cmdJoin(args []string) error {
 	}
 
 	// 4. Anuncia nosso PeerInfo aos peers e serve a malha.
-	me := &pb.PeerInfo{WgPubkey: wgPub, Endpoint: *endpoint, IpFixo: ipFixo}
+	me := &pb.PeerInfo{WgPubkey: wgPub, Endpoint: *endpoint, IpFixo: ipFixo, IdPubkey: id.PublicKeyB64()}
 	for _, p := range peers {
 		if p.IpFixo == "" {
 			continue
@@ -900,7 +910,7 @@ func cmdJoin(args []string) error {
 			fmt.Fprintf(os.Stderr, "announce para %s: %v\n", p.IpFixo, err)
 		}
 	}
-	return serveMesh(node, addrCIDR, *meshPort, peers, me, *presence, *consoleTo)
+	return serveMesh(node, addrCIDR, *meshPort, peers, me, id, *presence, *consoleTo)
 }
 
 // persistPackageIdentity grava a identidade vinda do pacote em
