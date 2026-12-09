@@ -348,6 +348,7 @@ type RedeemRequest struct {
 	Credencial      string                 `protobuf:"bytes,2,opt,name=credencial,proto3" json:"credencial,omitempty"`
 	ChaveEd25519Pub string                 `protobuf:"bytes,3,opt,name=chave_ed25519_pub,json=chaveEd25519Pub,proto3" json:"chave_ed25519_pub,omitempty"` // gerada localmente pelo novo peer
 	HwFingerprint   *HwFingerprint         `protobuf:"bytes,4,opt,name=hw_fingerprint,json=hwFingerprint,proto3" json:"hw_fingerprint,omitempty"`
+	Convite         string                 `protobuf:"bytes,5,opt,name=convite,proto3" json:"convite,omitempty"` // convite serializado completo (valida assinatura/expiração)
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -408,6 +409,13 @@ func (x *RedeemRequest) GetHwFingerprint() *HwFingerprint {
 		return x.HwFingerprint
 	}
 	return nil
+}
+
+func (x *RedeemRequest) GetConvite() string {
+	if x != nil {
+		return x.Convite
+	}
+	return ""
 }
 
 // Resposta de resgate bem-sucedida.
@@ -648,7 +656,7 @@ const file_stahc_proto_rawDesc = "" +
 	"\x0eemissor_pubkey\x18\x05 \x01(\tR\remissorPubkey\x12\x1e\n" +
 	"\n" +
 	"assinatura\x18\x06 \x01(\tR\n" +
-	"assinatura\"\xb7\x01\n" +
+	"assinatura\"\xd1\x01\n" +
 	"\rRedeemRequest\x12\x1d\n" +
 	"\n" +
 	"id_convite\x18\x01 \x01(\tR\tidConvite\x12\x1e\n" +
@@ -656,7 +664,8 @@ const file_stahc_proto_rawDesc = "" +
 	"credencial\x18\x02 \x01(\tR\n" +
 	"credencial\x12*\n" +
 	"\x11chave_ed25519_pub\x18\x03 \x01(\tR\x0fchaveEd25519Pub\x12;\n" +
-	"\x0ehw_fingerprint\x18\x04 \x01(\v2\x14.stahc.HwFingerprintR\rhwFingerprint\"{\n" +
+	"\x0ehw_fingerprint\x18\x04 \x01(\v2\x14.stahc.HwFingerprintR\rhwFingerprint\x12\x18\n" +
+	"\aconvite\x18\x05 \x01(\tR\aconvite\"{\n" +
 	"\x0eRedeemResponse\x12\x17\n" +
 	"\aip_fixo\x18\x01 \x01(\tR\x06ipFixo\x12)\n" +
 	"\x10config_wireguard\x18\x02 \x01(\fR\x0fconfigWireguard\x12%\n" +

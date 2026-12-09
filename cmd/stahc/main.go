@@ -2,6 +2,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"flag"
 	"fmt"
 	"net"
@@ -11,9 +12,11 @@ import (
 	"time"
 
 	"stahc/internal/crypto"
+	"stahc/internal/hw"
 	"stahc/internal/invite"
 	"stahc/internal/protocol"
 	pb "stahc/internal/protocol/pb"
+	"stahc/internal/redeem"
 	"stahc/internal/transport/wg"
 	"stahc/internal/ui"
 )
@@ -28,6 +31,8 @@ comandos:
   wg        sobe nó WireGuard (PoC — requer /dev/net/tun)
   chat      escuta mensagens no túnel (requer nó wg ativo)
   send      envia mensagem de chat 1:1
+  redeemd   sobe bootstrap de resgate (Noise XX)
+  redeem    resgata um convite no bootstrap
 
 flags do invite:
   -endpoints  lista IP:porta de bootstrap separada por vírgula
@@ -56,6 +61,10 @@ func main() {
 		err = cmdChat(os.Args[2:])
 	case "send":
 		err = cmdSend(os.Args[2:])
+	case "redeemd":
+		err = cmdRedeemDaemon(os.Args[2:])
+	case "redeem":
+		err = cmdRedeem(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -270,4 +279,77 @@ func cmdSend(args []string) error {
 	}
 	fmt.Println("enviado")
 	return nil
+}
+
+// cmdRedeemDaemon sobe o bootstrap de resgate.
+// Ex.: stahc redeemd -listen :9997
+func cmdRedeemDaemon(args []string) error {
+	fs := flag.NewFlagSet("redeemd", flag.ExitOnError)
+	listen := fs.String("listen", ":9997", "endereço TCP do bootstrap")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	b, _, err := redeem.NewBootstrapKey()
+	if err != nil {
+		return err
+	}
+	if err := b.Listen(*listen); err != nil {
+		return err
+	}
+	defer b.Close()
+	fmt.Fprintf(os.Stderr, "bootstrap de resgate em %s\n", *listen)
+	fmt.Fprintf(os.Stderr, "pubkey DH25519 (pinada nos pacotes): %s\n", b.StaticPubB64())
+	return b.Serve()
+}
+
+// cmdRedeem executa o resgate de um convite.
+// Ex.: stahc redeem -to 100.78.128.59:9997 -invite "stahc-invite1...."
+func cmdRedeem(args []string) error {
+	fs := flag.NewFlagSet("redeem", flag.ExitOnError)
+	to := fs.String("to", "", "bootstrap host:port")
+	inv := fs.String("invite", "", "convite serializado")
+	expectPub := fs.String("expect-pub", "", "pubkey DH25519 esperada do bootstrap (b64)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *to == "" || *inv == "" {
+		return fmt.Errorf("informe -to e -invite")
+	}
+
+	id, err := crypto.LoadOrCreate()
+	if err != nil {
+		return err
+	}
+	fp, err := hwCollect()
+	if err != nil {
+		return err
+	}
+
+	var expect []byte
+	if *expectPub != "" {
+		raw, err := base64.StdEncoding.DecodeString(*expectPub)
+		if err != nil || len(raw) != 32 {
+			return fmt.Errorf("-expect-pub inválida")
+		}
+		expect = raw
+	}
+
+	res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), fp, expect)
+	if err != nil {
+		return err
+	}
+	defer res.Close()
+
+	if res.Resp.IpFixo == "" {
+		return fmt.Errorf("resgate rejeitado pelo bootstrap")
+	}
+	fmt.Printf("resgatado!\n")
+	fmt.Printf("  IP fixo: %s\n", res.Resp.IpFixo)
+	fmt.Printf("  peers: %v\n", res.Resp.PeersIniciais)
+	fmt.Printf("  bootstrap pubkey: %x\n", res.PeerPub)
+	return nil
+}
+
+func hwCollect() (*pb.HwFingerprint, error) {
+	return hw.Collect()
 }

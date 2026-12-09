@@ -57,6 +57,7 @@ message RedeemRequest {
   string credencial = 2;
   string chave_ed25519_pub = 3; // gerada localmente pelo novo peer
   HwFingerprint hw_fingerprint = 4;
+  string convite = 5;           // convite serializado completo (valida assinatura/expiração)
 }
 
 // Resposta de resgate bem-sucedida.

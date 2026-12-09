@@ -1,0 +1,188 @@
+// Package redeem implementa o resgate de convite via Noise XX
+// (docs/protocolo.md §2 e §4).
+package redeem
+
+import (
+	"encoding/base64"
+	"fmt"
+	"net"
+	"sync"
+
+	"google.golang.org/protobuf/proto"
+
+	"stahc/internal/handshake"
+	"stahc/internal/invite"
+	pb "stahc/internal/protocol/pb"
+)
+
+// Bootstrap é o nó que resgata convites (PoC: registrador em memória).
+type Bootstrap struct {
+	static handshake.DHKey
+	ln     net.Listener
+
+	mu           sync.Mutex
+	redeemed     map[string]bool // id_convite já usado
+	fingerprints map[string]*pb.HwFingerprint
+	nextIP       int // contador simples para PoC
+}
+
+// NewBootstrapKey gera o par de chaves do bootstrap.
+func NewBootstrapKey() (*Bootstrap, handshake.DHKey, error) {
+	kp, err := handshake.GenKey()
+	if err != nil {
+		return nil, kp, err
+	}
+	return &Bootstrap{
+		static:       kp,
+		redeemed:     map[string]bool{},
+		fingerprints: map[string]*pb.HwFingerprint{},
+		nextIP:       0x100,
+	}, kp, nil
+}
+
+// StaticPubB64 retorna a chave pública do bootstrap em base64.
+func (b *Bootstrap) StaticPubB64() string {
+	return base64.StdEncoding.EncodeToString(b.static.Public)
+}
+
+// Listen abre o listener TCP do bootstrap.
+func (b *Bootstrap) Listen(addr string) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	b.ln = ln
+	return nil
+}
+
+// Serve aceita conexões de resgate até Close.
+func (b *Bootstrap) Serve() error {
+	for {
+		c, err := b.ln.Accept()
+		if err != nil {
+			return err
+		}
+		go b.handle(c)
+	}
+}
+
+// Close encerra o listener.
+func (b *Bootstrap) Close() error { return b.ln.Close() }
+
+func (b *Bootstrap) handle(c net.Conn) {
+	defer c.Close()
+	sess, _, payload, err := handshake.ResponderHandshake(c, b.static)
+	if err != nil {
+		return // handshake falhou — descarte silencioso (§3.6)
+	}
+	defer sess.Close()
+
+	req := &pb.RedeemRequest{}
+	if err := proto.Unmarshal(payload, req); err != nil {
+		return
+	}
+
+	resp := b.validate(req)
+	raw, _ := proto.Marshal(resp)
+	sess.Send(raw)
+}
+
+// validate aplica as regras do resgate (PoC: registro em memória,
+// sem honeypot — resposta graduada é stub).
+func (b *Bootstrap) validate(req *pb.RedeemRequest) *pb.RedeemResponse {
+	// Valida assinatura + expiração do convite serializado.
+	inv, err := invite.Parse(req.Convite)
+	if err != nil || inv.IdConvite != req.IdConvite || inv.Credencial != req.Credencial {
+		return &pb.RedeemResponse{} // rejeição silenciosa
+	}
+	if invite.Expired(inv) {
+		return &pb.RedeemResponse{}
+	}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if b.redeemed[req.IdConvite] {
+		// Reuso → resposta graduada (PoC: resposta vazia; honeypot futuro)
+		return &pb.RedeemResponse{}
+	}
+
+	b.redeemed[req.IdConvite] = true
+	if req.HwFingerprint != nil {
+		b.fingerprints[req.IdConvite] = req.HwFingerprint
+	}
+
+	ip := fmt.Sprintf("fd00:57ac::%x", b.nextIP)
+	b.nextIP++
+	return &pb.RedeemResponse{
+		IpFixo:          ip,
+		ConfigWireguard: []byte("poc"),
+		PeersIniciais:   []string{"fd00:57ac::1"},
+	}
+}
+
+// RedeemResult é o resultado do resgate pelo novo membro.
+type RedeemResult struct {
+	Session *handshake.Session
+	Resp    *pb.RedeemResponse
+	PeerPub []byte // estática do bootstrap (para pinning)
+}
+
+// Close fecha a sessão de resgate.
+func (r *RedeemResult) Close() error { return r.Session.Close() }
+
+// Do executa o resgate: conecta, handshake XX, envia RedeemRequest
+// como payload da última mensagem do handshake, recebe RedeemResponse.
+func Do(addr, inviteStr, memberPubB64 string, fp *pb.HwFingerprint, expectBootstrapPub []byte) (*RedeemResult, error) {
+	inv, err := invite.Parse(inviteStr)
+	if err != nil {
+		return nil, fmt.Errorf("convite inválido: %w", err)
+	}
+	if invite.Expired(inv) {
+		return nil, fmt.Errorf("convite expirado")
+	}
+
+	conn, err := handshake.DialTCP(addr)
+	if err != nil {
+		return nil, err
+	}
+
+	static, err := handshake.GenKey() // DH do membro no handshake (efêmero no PoC)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+
+	req := &pb.RedeemRequest{
+		IdConvite:       inv.IdConvite,
+		Credencial:      inv.Credencial,
+		ChaveEd25519Pub: memberPubB64,
+		HwFingerprint:   fp,
+		Convite:         inviteStr,
+	}
+	payload, _ := proto.Marshal(req)
+
+	sess, peerPub, err := handshake.InitiatorHandshake(conn, static, payload)
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("handshake: %w", err)
+	}
+
+	// Pinning: se o pacote trouxe a pubkey do bootstrap, confere.
+	if len(expectBootstrapPub) > 0 && string(peerPub) != string(expectBootstrapPub) {
+		sess.Close()
+		return nil, fmt.Errorf("bootstrap pubkey divergente — possível MITM")
+	}
+
+	raw, err := sess.Recv()
+	if err != nil {
+		sess.Close()
+		return nil, fmt.Errorf("resposta: %w", err)
+	}
+	resp := &pb.RedeemResponse{}
+	if err := proto.Unmarshal(raw, resp); err != nil {
+		sess.Close()
+		return nil, err
+	}
+	return &RedeemResult{Session: sess, Resp: resp, PeerPub: peerPub}, nil
+}
