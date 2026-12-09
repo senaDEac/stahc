@@ -43,6 +43,7 @@ comandos:
   seed      seed completo: WG + resgate + malha (emite convites)
   backup    gera backup criptografado do membro (.stahcbkp + frase)
   restore   restaura backup com a frase de recuperação
+  roster    consulta membros+presença de um peer da malha
 
 flags do invite:
   -endpoints  lista IP:porta de bootstrap separada por vírgula
@@ -85,6 +86,8 @@ func main() {
 		err = cmdBackup(os.Args[2:])
 	case "restore":
 		err = cmdRestore(os.Args[2:])
+	case "roster":
+		err = cmdRoster(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -1056,6 +1059,64 @@ func cmdRestore(args []string) error {
 		} else {
 			fmt.Fprintf(os.Stderr, "identidade restaurada em %s\n", path)
 		}
+	}
+	return nil
+}
+
+// cmdRoster consulta a malha num peer: envia DIRECTORY_QUERY e imprime
+// a tabela de membros com estado de presença.
+//
+//	Ex.: stahc roster -to fd00:57ac::2 [-me fd00:57ac::103] [-port 7777]
+func cmdRoster(args []string) error {
+	fs := flag.NewFlagSet("roster", flag.ExitOnError)
+	to := fs.String("to", "", "ip_fixo do peer a consultar")
+	me := fs.String("me", "", "meu ip_fixo (aparece no log do peer)")
+	port := fs.Int("port", 7777, "porta TCP da malha")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *to == "" {
+		return fmt.Errorf("informe -to <ip_fixo>")
+	}
+
+	c, err := protocol.Dial(mesh.Addr(*to, *port))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	env, err := protocol.NewEnvelope(pb.MessageType_DIRECTORY_QUERY, 1,
+		&pb.DirectoryQuery{Solicitante: *me}, "")
+	if err != nil {
+		return err
+	}
+	if err := c.Send(env); err != nil {
+		return err
+	}
+	resp, err := c.Recv()
+	if err != nil {
+		return fmt.Errorf("sem resposta: %w", err)
+	}
+	if resp.Tipo != pb.MessageType_DIRECTORY_ANSWER {
+		return fmt.Errorf("resposta inesperada: tipo %v", resp.Tipo)
+	}
+	ans := &pb.DirectoryAnswer{}
+	if err := protocol.DecodePayload(resp, ans); err != nil {
+		return err
+	}
+	fmt.Printf("%-18s %-6s %-12s %s\n", "ip_fixo", "online", "endpoint", "wg_pubkey")
+	for _, e := range ans.Entries {
+		ep := ""
+		if e.Peer != nil {
+			ep = e.Peer.Endpoint
+		}
+		pub := ""
+		if e.Peer != nil {
+			pub = e.Peer.WgPubkey
+			if len(pub) > 12 {
+				pub = pub[:12] + "…"
+			}
+		}
+		fmt.Printf("%-18s %-6v %-12s %s\n", e.Peer.GetIpFixo(), e.Online, ep, pub)
 	}
 	return nil
 }

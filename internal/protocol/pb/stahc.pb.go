@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        v7.36.1
-// source: stahc.proto
+// source: proto/stahc.proto
 
 package pb
 
@@ -93,11 +93,11 @@ func (x MessageType) String() string {
 }
 
 func (MessageType) Descriptor() protoreflect.EnumDescriptor {
-	return file_stahc_proto_enumTypes[0].Descriptor()
+	return file_proto_stahc_proto_enumTypes[0].Descriptor()
 }
 
 func (MessageType) Type() protoreflect.EnumType {
-	return &file_stahc_proto_enumTypes[0]
+	return &file_proto_stahc_proto_enumTypes[0]
 }
 
 func (x MessageType) Number() protoreflect.EnumNumber {
@@ -106,7 +106,7 @@ func (x MessageType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MessageType.Descriptor instead.
 func (MessageType) EnumDescriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{0}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{0}
 }
 
 // Envelope de toda mensagem da malha (docs/protocolo.md §1).
@@ -122,7 +122,7 @@ type Envelope struct {
 
 func (x *Envelope) Reset() {
 	*x = Envelope{}
-	mi := &file_stahc_proto_msgTypes[0]
+	mi := &file_proto_stahc_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -134,7 +134,7 @@ func (x *Envelope) String() string {
 func (*Envelope) ProtoMessage() {}
 
 func (x *Envelope) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[0]
+	mi := &file_proto_stahc_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -147,7 +147,7 @@ func (x *Envelope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Envelope.ProtoReflect.Descriptor instead.
 func (*Envelope) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{0}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *Envelope) GetTipo() MessageType {
@@ -193,7 +193,7 @@ type HwFingerprint struct {
 
 func (x *HwFingerprint) Reset() {
 	*x = HwFingerprint{}
-	mi := &file_stahc_proto_msgTypes[1]
+	mi := &file_proto_stahc_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -205,7 +205,7 @@ func (x *HwFingerprint) String() string {
 func (*HwFingerprint) ProtoMessage() {}
 
 func (x *HwFingerprint) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[1]
+	mi := &file_proto_stahc_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -218,7 +218,7 @@ func (x *HwFingerprint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HwFingerprint.ProtoReflect.Descriptor instead.
 func (*HwFingerprint) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{1}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *HwFingerprint) GetPlataforma() string {
@@ -271,7 +271,7 @@ type Invite struct {
 
 func (x *Invite) Reset() {
 	*x = Invite{}
-	mi := &file_stahc_proto_msgTypes[2]
+	mi := &file_proto_stahc_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -283,7 +283,7 @@ func (x *Invite) String() string {
 func (*Invite) ProtoMessage() {}
 
 func (x *Invite) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[2]
+	mi := &file_proto_stahc_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -296,7 +296,7 @@ func (x *Invite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Invite.ProtoReflect.Descriptor instead.
 func (*Invite) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{2}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Invite) GetIdConvite() string {
@@ -357,7 +357,7 @@ type RedeemRequest struct {
 
 func (x *RedeemRequest) Reset() {
 	*x = RedeemRequest{}
-	mi := &file_stahc_proto_msgTypes[3]
+	mi := &file_proto_stahc_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -369,7 +369,7 @@ func (x *RedeemRequest) String() string {
 func (*RedeemRequest) ProtoMessage() {}
 
 func (x *RedeemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[3]
+	mi := &file_proto_stahc_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -382,7 +382,7 @@ func (x *RedeemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedeemRequest.ProtoReflect.Descriptor instead.
 func (*RedeemRequest) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{3}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *RedeemRequest) GetIdConvite() string {
@@ -446,7 +446,7 @@ type PeerInfo struct {
 
 func (x *PeerInfo) Reset() {
 	*x = PeerInfo{}
-	mi := &file_stahc_proto_msgTypes[4]
+	mi := &file_proto_stahc_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -458,7 +458,7 @@ func (x *PeerInfo) String() string {
 func (*PeerInfo) ProtoMessage() {}
 
 func (x *PeerInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[4]
+	mi := &file_proto_stahc_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -471,7 +471,7 @@ func (x *PeerInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PeerInfo.ProtoReflect.Descriptor instead.
 func (*PeerInfo) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{4}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PeerInfo) GetWgPubkey() string {
@@ -508,7 +508,7 @@ type RedeemResponse struct {
 
 func (x *RedeemResponse) Reset() {
 	*x = RedeemResponse{}
-	mi := &file_stahc_proto_msgTypes[5]
+	mi := &file_proto_stahc_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -520,7 +520,7 @@ func (x *RedeemResponse) String() string {
 func (*RedeemResponse) ProtoMessage() {}
 
 func (x *RedeemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[5]
+	mi := &file_proto_stahc_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -533,7 +533,7 @@ func (x *RedeemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedeemResponse.ProtoReflect.Descriptor instead.
 func (*RedeemResponse) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{5}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RedeemResponse) GetIpFixo() string {
@@ -579,7 +579,7 @@ type Presence struct {
 
 func (x *Presence) Reset() {
 	*x = Presence{}
-	mi := &file_stahc_proto_msgTypes[6]
+	mi := &file_proto_stahc_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -591,7 +591,7 @@ func (x *Presence) String() string {
 func (*Presence) ProtoMessage() {}
 
 func (x *Presence) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[6]
+	mi := &file_proto_stahc_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -604,7 +604,7 @@ func (x *Presence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Presence.ProtoReflect.Descriptor instead.
 func (*Presence) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{6}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Presence) GetIpFixo() string {
@@ -635,6 +635,156 @@ func (x *Presence) GetTs() int64 {
 	return 0
 }
 
+// Consulta de diretório — MEMBER pergunta a um peer pela malha atual.
+type DirectoryQuery struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Solicitante   string                 `protobuf:"bytes,1,opt,name=solicitante,proto3" json:"solicitante,omitempty"` // ip_fixo de quem pergunta (para log)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DirectoryQuery) Reset() {
+	*x = DirectoryQuery{}
+	mi := &file_proto_stahc_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DirectoryQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DirectoryQuery) ProtoMessage() {}
+
+func (x *DirectoryQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_stahc_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DirectoryQuery.ProtoReflect.Descriptor instead.
+func (*DirectoryQuery) Descriptor() ([]byte, []int) {
+	return file_proto_stahc_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *DirectoryQuery) GetSolicitante() string {
+	if x != nil {
+		return x.Solicitante
+	}
+	return ""
+}
+
+// Resposta de diretório — lista de peers com estado de presença.
+type DirectoryAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       []*PeerEntry           `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DirectoryAnswer) Reset() {
+	*x = DirectoryAnswer{}
+	mi := &file_proto_stahc_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DirectoryAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DirectoryAnswer) ProtoMessage() {}
+
+func (x *DirectoryAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_stahc_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DirectoryAnswer.ProtoReflect.Descriptor instead.
+func (*DirectoryAnswer) Descriptor() ([]byte, []int) {
+	return file_proto_stahc_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *DirectoryAnswer) GetEntries() []*PeerEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+type PeerEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Peer          *PeerInfo              `protobuf:"bytes,1,opt,name=peer,proto3" json:"peer,omitempty"`
+	Online        bool                   `protobuf:"varint,2,opt,name=online,proto3" json:"online,omitempty"`
+	LastSeen      int64                  `protobuf:"varint,3,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"` // unix millis do último heartbeat (0 = nunca visto)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PeerEntry) Reset() {
+	*x = PeerEntry{}
+	mi := &file_proto_stahc_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PeerEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PeerEntry) ProtoMessage() {}
+
+func (x *PeerEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_stahc_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PeerEntry.ProtoReflect.Descriptor instead.
+func (*PeerEntry) Descriptor() ([]byte, []int) {
+	return file_proto_stahc_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *PeerEntry) GetPeer() *PeerInfo {
+	if x != nil {
+		return x.Peer
+	}
+	return nil
+}
+
+func (x *PeerEntry) GetOnline() bool {
+	if x != nil {
+		return x.Online
+	}
+	return false
+}
+
+func (x *PeerEntry) GetLastSeen() int64 {
+	if x != nil {
+		return x.LastSeen
+	}
+	return 0
+}
+
 // Chat 1:1 — payload de MSG_1TO1.
 type ChatMessage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -648,7 +798,7 @@ type ChatMessage struct {
 
 func (x *ChatMessage) Reset() {
 	*x = ChatMessage{}
-	mi := &file_stahc_proto_msgTypes[7]
+	mi := &file_proto_stahc_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +810,7 @@ func (x *ChatMessage) String() string {
 func (*ChatMessage) ProtoMessage() {}
 
 func (x *ChatMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[7]
+	mi := &file_proto_stahc_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +823,7 @@ func (x *ChatMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatMessage.ProtoReflect.Descriptor instead.
 func (*ChatMessage) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{7}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ChatMessage) GetDe() string {
@@ -718,7 +868,7 @@ type BlockNotice struct {
 
 func (x *BlockNotice) Reset() {
 	*x = BlockNotice{}
-	mi := &file_stahc_proto_msgTypes[8]
+	mi := &file_proto_stahc_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -730,7 +880,7 @@ func (x *BlockNotice) String() string {
 func (*BlockNotice) ProtoMessage() {}
 
 func (x *BlockNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[8]
+	mi := &file_proto_stahc_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -743,7 +893,7 @@ func (x *BlockNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockNotice.ProtoReflect.Descriptor instead.
 func (*BlockNotice) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{8}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *BlockNotice) GetIdConvite() string {
@@ -781,11 +931,11 @@ func (x *BlockNotice) GetAssinatura() string {
 	return ""
 }
 
-var File_stahc_proto protoreflect.FileDescriptor
+var File_proto_stahc_proto protoreflect.FileDescriptor
 
-const file_stahc_proto_rawDesc = "" +
+const file_proto_stahc_proto_rawDesc = "" +
 	"\n" +
-	"\vstahc.proto\x12\x05stahc\"{\n" +
+	"\x11proto/stahc.proto\x12\x05stahc\"{\n" +
 	"\bEnvelope\x12&\n" +
 	"\x04tipo\x18\x01 \x01(\x0e2\x12.stahc.MessageTypeR\x04tipo\x12\x16\n" +
 	"\x06versao\x18\x02 \x01(\rR\x06versao\x12\x18\n" +
@@ -838,7 +988,15 @@ const file_stahc_proto_rawDesc = "" +
 	"\aip_fixo\x18\x01 \x01(\tR\x06ipFixo\x12#\n" +
 	"\x04peer\x18\x02 \x01(\v2\x0f.stahc.PeerInfoR\x04peer\x12\x16\n" +
 	"\x06online\x18\x03 \x01(\bR\x06online\x12\x0e\n" +
-	"\x02ts\x18\x04 \x01(\x03R\x02ts\"W\n" +
+	"\x02ts\x18\x04 \x01(\x03R\x02ts\"2\n" +
+	"\x0eDirectoryQuery\x12 \n" +
+	"\vsolicitante\x18\x01 \x01(\tR\vsolicitante\"=\n" +
+	"\x0fDirectoryAnswer\x12*\n" +
+	"\aentries\x18\x01 \x03(\v2\x10.stahc.PeerEntryR\aentries\"e\n" +
+	"\tPeerEntry\x12#\n" +
+	"\x04peer\x18\x01 \x01(\v2\x0f.stahc.PeerInfoR\x04peer\x12\x16\n" +
+	"\x06online\x18\x02 \x01(\bR\x06online\x12\x1b\n" +
+	"\tlast_seen\x18\x03 \x01(\x03R\blastSeen\"W\n" +
 	"\vChatMessage\x12\x0e\n" +
 	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
 	"\x04para\x18\x02 \x01(\tR\x04para\x12\x14\n" +
@@ -877,64 +1035,69 @@ const file_stahc_proto_rawDesc = "" +
 	"\rHONEYPOT_FEED\x10\x0fB\x1cZ\x1astahc/internal/protocol/pbb\x06proto3"
 
 var (
-	file_stahc_proto_rawDescOnce sync.Once
-	file_stahc_proto_rawDescData []byte
+	file_proto_stahc_proto_rawDescOnce sync.Once
+	file_proto_stahc_proto_rawDescData []byte
 )
 
-func file_stahc_proto_rawDescGZIP() []byte {
-	file_stahc_proto_rawDescOnce.Do(func() {
-		file_stahc_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_stahc_proto_rawDesc), len(file_stahc_proto_rawDesc)))
+func file_proto_stahc_proto_rawDescGZIP() []byte {
+	file_proto_stahc_proto_rawDescOnce.Do(func() {
+		file_proto_stahc_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_proto_stahc_proto_rawDesc), len(file_proto_stahc_proto_rawDesc)))
 	})
-	return file_stahc_proto_rawDescData
+	return file_proto_stahc_proto_rawDescData
 }
 
-var file_stahc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
-var file_stahc_proto_goTypes = []any{
-	(MessageType)(0),       // 0: stahc.MessageType
-	(*Envelope)(nil),       // 1: stahc.Envelope
-	(*HwFingerprint)(nil),  // 2: stahc.HwFingerprint
-	(*Invite)(nil),         // 3: stahc.Invite
-	(*RedeemRequest)(nil),  // 4: stahc.RedeemRequest
-	(*PeerInfo)(nil),       // 5: stahc.PeerInfo
-	(*RedeemResponse)(nil), // 6: stahc.RedeemResponse
-	(*Presence)(nil),       // 7: stahc.Presence
-	(*ChatMessage)(nil),    // 8: stahc.ChatMessage
-	(*BlockNotice)(nil),    // 9: stahc.BlockNotice
+var file_proto_stahc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_proto_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_proto_stahc_proto_goTypes = []any{
+	(MessageType)(0),        // 0: stahc.MessageType
+	(*Envelope)(nil),        // 1: stahc.Envelope
+	(*HwFingerprint)(nil),   // 2: stahc.HwFingerprint
+	(*Invite)(nil),          // 3: stahc.Invite
+	(*RedeemRequest)(nil),   // 4: stahc.RedeemRequest
+	(*PeerInfo)(nil),        // 5: stahc.PeerInfo
+	(*RedeemResponse)(nil),  // 6: stahc.RedeemResponse
+	(*Presence)(nil),        // 7: stahc.Presence
+	(*DirectoryQuery)(nil),  // 8: stahc.DirectoryQuery
+	(*DirectoryAnswer)(nil), // 9: stahc.DirectoryAnswer
+	(*PeerEntry)(nil),       // 10: stahc.PeerEntry
+	(*ChatMessage)(nil),     // 11: stahc.ChatMessage
+	(*BlockNotice)(nil),     // 12: stahc.BlockNotice
 }
-var file_stahc_proto_depIdxs = []int32{
-	0, // 0: stahc.Envelope.tipo:type_name -> stahc.MessageType
-	2, // 1: stahc.RedeemRequest.hw_fingerprint:type_name -> stahc.HwFingerprint
-	5, // 2: stahc.RedeemResponse.peers:type_name -> stahc.PeerInfo
-	5, // 3: stahc.Presence.peer:type_name -> stahc.PeerInfo
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+var file_proto_stahc_proto_depIdxs = []int32{
+	0,  // 0: stahc.Envelope.tipo:type_name -> stahc.MessageType
+	2,  // 1: stahc.RedeemRequest.hw_fingerprint:type_name -> stahc.HwFingerprint
+	5,  // 2: stahc.RedeemResponse.peers:type_name -> stahc.PeerInfo
+	5,  // 3: stahc.Presence.peer:type_name -> stahc.PeerInfo
+	10, // 4: stahc.DirectoryAnswer.entries:type_name -> stahc.PeerEntry
+	5,  // 5: stahc.PeerEntry.peer:type_name -> stahc.PeerInfo
+	6,  // [6:6] is the sub-list for method output_type
+	6,  // [6:6] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
-func init() { file_stahc_proto_init() }
-func file_stahc_proto_init() {
-	if File_stahc_proto != nil {
+func init() { file_proto_stahc_proto_init() }
+func file_proto_stahc_proto_init() {
+	if File_proto_stahc_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_stahc_proto_rawDesc), len(file_stahc_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_stahc_proto_rawDesc), len(file_proto_stahc_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_stahc_proto_goTypes,
-		DependencyIndexes: file_stahc_proto_depIdxs,
-		EnumInfos:         file_stahc_proto_enumTypes,
-		MessageInfos:      file_stahc_proto_msgTypes,
+		GoTypes:           file_proto_stahc_proto_goTypes,
+		DependencyIndexes: file_proto_stahc_proto_depIdxs,
+		EnumInfos:         file_proto_stahc_proto_enumTypes,
+		MessageInfos:      file_proto_stahc_proto_msgTypes,
 	}.Build()
-	File_stahc_proto = out.File
-	file_stahc_proto_goTypes = nil
-	file_stahc_proto_depIdxs = nil
+	File_proto_stahc_proto = out.File
+	file_proto_stahc_proto_goTypes = nil
+	file_proto_stahc_proto_depIdxs = nil
 }

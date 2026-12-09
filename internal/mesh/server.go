@@ -98,6 +98,12 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				}
 				s.setOnline(p.IpFixo, p.Online)
 			}
+		case pb.MessageType_DIRECTORY_QUERY:
+			q := &pb.DirectoryQuery{}
+			if err := protocol.DecodePayload(env, q); err == nil {
+				s.touch(q.Solicitante)
+				s.answerDirectory(c)
+			}
 		case pb.MessageType_MSG_1TO1:
 			m := &pb.ChatMessage{}
 			if err := protocol.DecodePayload(env, m); err == nil {
@@ -287,6 +293,38 @@ func (s *Server) evictPeers(now time.Time) {
 	for _, ip := range evicted {
 		fmt.Fprintf(os.Stderr, "peer %s removido (offline > %s)\n", ip, s.evictAfter)
 	}
+}
+
+// answerDirectory responde DIRECTORY_QUERY com a malha conhecida:
+// peers + estado de presença (timeout de 3× o intervalo de heartbeat).
+func (s *Server) answerDirectory(c *protocol.Conn) {
+	const presenceTimeout = 45 * time.Second
+	ans := &pb.DirectoryAnswer{}
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP {
+			continue
+		}
+		ans.Entries = append(ans.Entries, &pb.PeerEntry{
+			Peer:     p,
+			Online:   s.Online(p.IpFixo, presenceTimeout),
+			LastSeen: s.lastSeen(p.IpFixo),
+		})
+	}
+	env, err := protocol.NewEnvelope(pb.MessageType_DIRECTORY_ANSWER, 1, ans, "")
+	if err != nil {
+		return
+	}
+	c.Send(env)
+}
+
+// lastSeen retorna unix-millis do último sinal de vida (0 = nunca).
+func (s *Server) lastSeen(ipFixo string) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t, ok := s.presence[ipFixo]; ok {
+		return t.UnixMilli()
+	}
+	return 0
 }
 
 // Announce envia nosso PeerInfo para um peer (dial no IP:porta da malha).

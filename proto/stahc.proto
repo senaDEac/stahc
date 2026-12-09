@@ -87,6 +87,22 @@ message Presence {
   int64 ts = 4;          // unix millis do envio
 }
 
+// Consulta de diretório — MEMBER pergunta a um peer pela malha atual.
+message DirectoryQuery {
+  string solicitante = 1; // ip_fixo de quem pergunta (para log)
+}
+
+// Resposta de diretório — lista de peers com estado de presença.
+message DirectoryAnswer {
+  repeated PeerEntry entries = 1;
+}
+
+message PeerEntry {
+  PeerInfo peer = 1;
+  bool online = 2;
+  int64 last_seen = 3; // unix millis do último heartbeat (0 = nunca visto)
+}
+
 // Chat 1:1 — payload de MSG_1TO1.
 message ChatMessage {
   string de = 1;        // IP fixo fd00:57ac::X do remetente
