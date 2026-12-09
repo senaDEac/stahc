@@ -255,6 +255,7 @@ func cmdSeed(args []string) error {
 	peers := fs.String("peer", "", "peers WG estáticos: pub,endpoint,cidr por ';'")
 	redeemAddr := fs.String("redeem", "", "endereço TCP do bootstrap de resgate")
 	members := fs.String("member", "", "membros seed da malha: wgpub,endpoint,ip por ';'")
+	stateFile := fs.String("state", "", "arquivo de registro persistente (JSON)")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -313,7 +314,7 @@ func cmdSeed(args []string) error {
 
 	// 3. Bootstrap de resgate — OnJoin injeta o novo membro na malha.
 	if *redeemAddr != "" {
-		b, kp, err := redeem.NewBootstrapKey(parseMembers(*members))
+		b, err := redeem.NewBootstrapStateful(parseMembers(*members), *stateFile)
 		if err != nil {
 			return err
 		}
@@ -328,7 +329,7 @@ func cmdSeed(args []string) error {
 			}
 		}
 		fmt.Fprintf(os.Stderr, "bootstrap de resgate em %s — pubkey: %s\n",
-			*redeemAddr, base64.StdEncoding.EncodeToString(kp.Public))
+			*redeemAddr, b.StaticPubB64())
 		go b.Serve()
 	}
 

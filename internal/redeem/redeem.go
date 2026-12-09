@@ -4,8 +4,11 @@ package redeem
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"google.golang.org/protobuf/proto"
@@ -30,6 +33,107 @@ type Bootstrap struct {
 	// novo membro — o chamador (seed membro da malha) deve fazer
 	// hot-add no WG, pois o bootstrap é quem primeiro conhece o peer.
 	OnJoin func(p *pb.PeerInfo)
+
+	statePath string // se != "", persiste registro em JSON
+}
+
+// state é o formato do arquivo de registro persistente.
+type state struct {
+	StaticPriv   string                        `json:"static_priv"` // DH25519 bootstrap (b64)
+	Members      []*pb.PeerInfo                `json:"members"`
+	Redeemed     []string                      `json:"redeemed"`
+	NextIP       int                           `json:"next_ip"`
+	Fingerprints map[string]*pb.HwFingerprint  `json:"fingerprints"`
+}
+
+// NewBootstrapStateful é como NewBootstrapKey, mas carrega/salva o
+// registro em path (JSON, 0600): membros, convites usados, fingerprints
+// e a chave estática do bootstrap — reiniciar não zera a malha.
+func NewBootstrapStateful(seedMembers []*pb.PeerInfo, path string) (*Bootstrap, error) {
+	b := &Bootstrap{
+		redeemed:     map[string]bool{},
+		members:      seedMembers,
+		fingerprints: map[string]*pb.HwFingerprint{},
+		nextIP:       0x100,
+		statePath:    path,
+	}
+
+	if path != "" {
+		if raw, err := os.ReadFile(path); err == nil {
+			var st state
+			if err := json.Unmarshal(raw, &st); err == nil {
+				if priv, err := base64.StdEncoding.DecodeString(st.StaticPriv); err == nil && len(priv) == 32 {
+					b.static.Private = priv
+				}
+				b.members = mergeMembers(seedMembers, st.Members)
+				for _, id := range st.Redeemed {
+					b.redeemed[id] = true
+				}
+				b.fingerprints = st.Fingerprints
+				if st.NextIP > 0 {
+					b.nextIP = st.NextIP
+				}
+			}
+		}
+	}
+
+	if len(b.static.Private) != 32 {
+		kp, err := handshake.GenKey()
+		if err != nil {
+			return nil, err
+		}
+		b.static = kp
+	} else {
+		// Deriva a pública a partir da privada salva.
+		pub, err := handshake.PubFromPriv(b.static.Private)
+		if err != nil {
+			return nil, err
+		}
+		b.static.Public = pub
+	}
+	return b, nil
+}
+
+// mergeMembers une seeds e membros persistidos, dedup por ip_fixo.
+func mergeMembers(seeds, saved []*pb.PeerInfo) []*pb.PeerInfo {
+	seen := map[string]bool{}
+	out := []*pb.PeerInfo{}
+	for _, p := range append(append([]*pb.PeerInfo{}, seeds...), saved...) {
+		if p.IpFixo == "" || seen[p.IpFixo] {
+			continue
+		}
+		seen[p.IpFixo] = true
+		out = append(out, p)
+	}
+	return out
+}
+
+// persist grava o estado em disco (chamado com mu já travado).
+func (b *Bootstrap) persist() {
+	if b.statePath == "" {
+		return
+	}
+	redeemed := make([]string, 0, len(b.redeemed))
+	for id := range b.redeemed {
+		redeemed = append(redeemed, id)
+	}
+	st := state{
+		StaticPriv:   base64.StdEncoding.EncodeToString(b.static.Private),
+		Members:      b.members,
+		Redeemed:     redeemed,
+		NextIP:       b.nextIP,
+		Fingerprints: b.fingerprints,
+	}
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return
+	}
+	os.MkdirAll(filepath.Dir(b.statePath), 0o700)
+	tmp := b.statePath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return
+	}
+	os.Rename(tmp, b.statePath)
 }
 
 // NewBootstrapKey gera o par de chaves do bootstrap.
@@ -147,6 +251,7 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest) (*pb.RedeemResponse, *pb.Pee
 		}
 		b.members = append(b.members, joined)
 	}
+	b.persist()
 
 	return &pb.RedeemResponse{
 		IpFixo:          ip,

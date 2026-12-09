@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/flynn/noise"
+	"golang.org/x/crypto/curve25519"
 )
 
 var Suite = noise.NewCipherSuite(noise.DH25519, noise.CipherChaChaPoly, noise.HashSHA256)
@@ -39,6 +40,21 @@ func GenKey() (noise.DHKey, error) {
 // KeyFromBytes converte 32 bytes em DHKey (para chave estática pinada).
 func KeyFromBytes(pub []byte) noise.DHKey {
 	return noise.DHKey{Public: append([]byte(nil), pub...)}
+}
+
+// PubFromPriv deriva a chave pública DH25519 a partir da privada
+// (X25519 com o basepoint) — usado para restaurar estado persistido.
+func PubFromPriv(priv []byte) ([]byte, error) {
+	if len(priv) != 32 {
+		return nil, errors.New("chave privada DH25519 inválida")
+	}
+	var basepoint [32]byte
+	basepoint[0] = 9
+	pub, err := curve25519.X25519(priv, basepoint[:])
+	if err != nil {
+		return nil, err
+	}
+	return pub, nil
 }
 
 // InitiatorHandshake executa Noise XX como iniciador.
