@@ -112,6 +112,26 @@ message ChatMessage {
   int64 ts = 4;         // unix millis
 }
 
+// Asset content-addressed (relatorio §3.8). O asset vive em
+// ~/.config/stahc/assets/<sha256-hex>; quem tem serve sob demanda.
+message AssetOffer {
+  string hash = 1;   // sha256 hex do conteúdo
+  uint64 size = 2;
+}
+
+message AssetRequest {
+  string hash = 1;
+  string de = 2;     // ip_fixo de quem pede
+  uint64 offset = 3; // retomada (0 = início)
+}
+
+message AssetData {
+  string hash = 1;
+  uint64 offset = 2;
+  bytes chunk = 3;
+  bool fim = 4;      // último bloco
+}
+
 // "Digitando..." — enviado com throttle pelo console interativo.
 message Typing {
   string de = 1;   // ip_fixo de quem digita

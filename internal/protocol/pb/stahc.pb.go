@@ -857,6 +857,188 @@ func (x *ChatMessage) GetTs() int64 {
 	return 0
 }
 
+// Asset content-addressed (relatorio §3.8). O asset vive em
+// ~/.config/stahc/assets/<sha256-hex>; quem tem serve sob demanda.
+type AssetOffer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hash          string                 `protobuf:"bytes,1,opt,name=hash,proto3" json:"hash,omitempty"` // sha256 hex do conteúdo
+	Size          uint64                 `protobuf:"varint,2,opt,name=size,proto3" json:"size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssetOffer) Reset() {
+	*x = AssetOffer{}
+	mi := &file_proto_stahc_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssetOffer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssetOffer) ProtoMessage() {}
+
+func (x *AssetOffer) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_stahc_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssetOffer.ProtoReflect.Descriptor instead.
+func (*AssetOffer) Descriptor() ([]byte, []int) {
+	return file_proto_stahc_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *AssetOffer) GetHash() string {
+	if x != nil {
+		return x.Hash
+	}
+	return ""
+}
+
+func (x *AssetOffer) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+type AssetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hash          string                 `protobuf:"bytes,1,opt,name=hash,proto3" json:"hash,omitempty"`
+	De            string                 `protobuf:"bytes,2,opt,name=de,proto3" json:"de,omitempty"`          // ip_fixo de quem pede
+	Offset        uint64                 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"` // retomada (0 = início)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssetRequest) Reset() {
+	*x = AssetRequest{}
+	mi := &file_proto_stahc_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssetRequest) ProtoMessage() {}
+
+func (x *AssetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_stahc_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssetRequest.ProtoReflect.Descriptor instead.
+func (*AssetRequest) Descriptor() ([]byte, []int) {
+	return file_proto_stahc_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *AssetRequest) GetHash() string {
+	if x != nil {
+		return x.Hash
+	}
+	return ""
+}
+
+func (x *AssetRequest) GetDe() string {
+	if x != nil {
+		return x.De
+	}
+	return ""
+}
+
+func (x *AssetRequest) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type AssetData struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Hash          string                 `protobuf:"bytes,1,opt,name=hash,proto3" json:"hash,omitempty"`
+	Offset        uint64                 `protobuf:"varint,2,opt,name=offset,proto3" json:"offset,omitempty"`
+	Chunk         []byte                 `protobuf:"bytes,3,opt,name=chunk,proto3" json:"chunk,omitempty"`
+	Fim           bool                   `protobuf:"varint,4,opt,name=fim,proto3" json:"fim,omitempty"` // último bloco
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AssetData) Reset() {
+	*x = AssetData{}
+	mi := &file_proto_stahc_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AssetData) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AssetData) ProtoMessage() {}
+
+func (x *AssetData) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_stahc_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AssetData.ProtoReflect.Descriptor instead.
+func (*AssetData) Descriptor() ([]byte, []int) {
+	return file_proto_stahc_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *AssetData) GetHash() string {
+	if x != nil {
+		return x.Hash
+	}
+	return ""
+}
+
+func (x *AssetData) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *AssetData) GetChunk() []byte {
+	if x != nil {
+		return x.Chunk
+	}
+	return nil
+}
+
+func (x *AssetData) GetFim() bool {
+	if x != nil {
+		return x.Fim
+	}
+	return false
+}
+
 // "Digitando..." — enviado com throttle pelo console interativo.
 type Typing struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -869,7 +1051,7 @@ type Typing struct {
 
 func (x *Typing) Reset() {
 	*x = Typing{}
-	mi := &file_proto_stahc_proto_msgTypes[11]
+	mi := &file_proto_stahc_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -881,7 +1063,7 @@ func (x *Typing) String() string {
 func (*Typing) ProtoMessage() {}
 
 func (x *Typing) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_stahc_proto_msgTypes[11]
+	mi := &file_proto_stahc_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -894,7 +1076,7 @@ func (x *Typing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Typing.ProtoReflect.Descriptor instead.
 func (*Typing) Descriptor() ([]byte, []int) {
-	return file_proto_stahc_proto_rawDescGZIP(), []int{11}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Typing) GetDe() string {
@@ -932,7 +1114,7 @@ type BlockNotice struct {
 
 func (x *BlockNotice) Reset() {
 	*x = BlockNotice{}
-	mi := &file_proto_stahc_proto_msgTypes[12]
+	mi := &file_proto_stahc_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -944,7 +1126,7 @@ func (x *BlockNotice) String() string {
 func (*BlockNotice) ProtoMessage() {}
 
 func (x *BlockNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_stahc_proto_msgTypes[12]
+	mi := &file_proto_stahc_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -957,7 +1139,7 @@ func (x *BlockNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockNotice.ProtoReflect.Descriptor instead.
 func (*BlockNotice) Descriptor() ([]byte, []int) {
-	return file_proto_stahc_proto_rawDescGZIP(), []int{12}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *BlockNotice) GetIdConvite() string {
@@ -1065,7 +1247,20 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
 	"\x04para\x18\x02 \x01(\tR\x04para\x12\x14\n" +
 	"\x05texto\x18\x03 \x01(\tR\x05texto\x12\x0e\n" +
-	"\x02ts\x18\x04 \x01(\x03R\x02ts\"<\n" +
+	"\x02ts\x18\x04 \x01(\x03R\x02ts\"4\n" +
+	"\n" +
+	"AssetOffer\x12\x12\n" +
+	"\x04hash\x18\x01 \x01(\tR\x04hash\x12\x12\n" +
+	"\x04size\x18\x02 \x01(\x04R\x04size\"J\n" +
+	"\fAssetRequest\x12\x12\n" +
+	"\x04hash\x18\x01 \x01(\tR\x04hash\x12\x0e\n" +
+	"\x02de\x18\x02 \x01(\tR\x02de\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x04R\x06offset\"_\n" +
+	"\tAssetData\x12\x12\n" +
+	"\x04hash\x18\x01 \x01(\tR\x04hash\x12\x16\n" +
+	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12\x14\n" +
+	"\x05chunk\x18\x03 \x01(\fR\x05chunk\x12\x10\n" +
+	"\x03fim\x18\x04 \x01(\bR\x03fim\"<\n" +
 	"\x06Typing\x12\x0e\n" +
 	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
 	"\x04para\x18\x02 \x01(\tR\x04para\x12\x0e\n" +
@@ -1117,7 +1312,7 @@ func file_proto_stahc_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_stahc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_proto_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_proto_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_proto_stahc_proto_goTypes = []any{
 	(MessageType)(0),        // 0: stahc.MessageType
 	(*Envelope)(nil),        // 1: stahc.Envelope
@@ -1131,8 +1326,11 @@ var file_proto_stahc_proto_goTypes = []any{
 	(*DirectoryAnswer)(nil), // 9: stahc.DirectoryAnswer
 	(*PeerEntry)(nil),       // 10: stahc.PeerEntry
 	(*ChatMessage)(nil),     // 11: stahc.ChatMessage
-	(*Typing)(nil),          // 12: stahc.Typing
-	(*BlockNotice)(nil),     // 13: stahc.BlockNotice
+	(*AssetOffer)(nil),      // 12: stahc.AssetOffer
+	(*AssetRequest)(nil),    // 13: stahc.AssetRequest
+	(*AssetData)(nil),       // 14: stahc.AssetData
+	(*Typing)(nil),          // 15: stahc.Typing
+	(*BlockNotice)(nil),     // 16: stahc.BlockNotice
 }
 var file_proto_stahc_proto_depIdxs = []int32{
 	0,  // 0: stahc.Envelope.tipo:type_name -> stahc.MessageType
@@ -1159,7 +1357,7 @@ func file_proto_stahc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_stahc_proto_rawDesc), len(file_proto_stahc_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

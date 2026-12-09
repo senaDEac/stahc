@@ -4,11 +4,13 @@ package mesh
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"sync"
 	"time"
 
+	"stahc/internal/asset"
 	"stahc/internal/protocol"
 	pb "stahc/internal/protocol/pb"
 	"stahc/internal/transport/wg"
@@ -27,6 +29,7 @@ type Server struct {
 	presence map[string]time.Time // último sinal de vida por ip_fixo
 	online   map[string]bool      // último estado reportado
 	offline  map[string]time.Time // desde quando está offline (para eviction)
+	assets   map[string]*assetRx  // assets sendo recebidos por hash
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -103,6 +106,17 @@ func (s *Server) handleConn(c *protocol.Conn) {
 			if err := protocol.DecodePayload(env, q); err == nil {
 				s.touch(q.Solicitante)
 				s.answerDirectory(c)
+			}
+		case pb.MessageType_ASSET_REQUEST:
+			r := &pb.AssetRequest{}
+			if err := protocol.DecodePayload(env, r); err == nil {
+				s.touch(r.De)
+				go s.serveAsset(c, r)
+			}
+		case pb.MessageType_ASSET_DATA:
+			d := &pb.AssetData{}
+			if err := protocol.DecodePayload(env, d); err == nil {
+				s.recvAsset(d)
 			}
 		case pb.MessageType_TYPING:
 			t := &pb.Typing{}
@@ -331,6 +345,106 @@ func (s *Server) lastSeen(ipFixo string) int64 {
 		return t.UnixMilli()
 	}
 	return 0
+}
+
+const assetChunk = 32 * 1024 // 32 KiB por ASSET_DATA
+
+// serveAsset atende um ASSET_REQUEST: lê o asset local e envia
+// ASSET_DATA em chunks na mesma conexão.
+func (s *Server) serveAsset(c *protocol.Conn, r *pb.AssetRequest) {
+	path, err := asset.Path(r.Hash)
+	if err != nil {
+		return // não temos — silêncio (o requester tenta outro peer)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	if r.Offset > 0 {
+		f.Seek(int64(r.Offset), io.SeekStart)
+	}
+	buf := make([]byte, assetChunk)
+	var off uint64 = uint64(r.Offset)
+	for {
+		n, err := f.Read(buf)
+		if n == 0 && err == io.EOF {
+			// arquivo múltiplo exato do chunk: sinaliza fim vazio
+			d := &pb.AssetData{Hash: r.Hash, Offset: off, Fim: true}
+			env, e := protocol.NewEnvelope(pb.MessageType_ASSET_DATA, 1, d, "")
+			if e == nil {
+				c.Send(env)
+			}
+			return
+		}
+		if n > 0 {
+			fim := err == io.EOF
+			d := &pb.AssetData{Hash: r.Hash, Offset: off, Chunk: buf[:n], Fim: fim}
+			env, e := protocol.NewEnvelope(pb.MessageType_ASSET_DATA, 1, d, "")
+			if e != nil || c.Send(env) != nil {
+				return
+			}
+			off += uint64(n)
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// recvAsset monta um asset recebido: chunks acumulam em memória e o
+// último (fim=true) grava no store. Limite de 64 MiB por asset.
+func (s *Server) recvAsset(d *pb.AssetData) {
+	if len(d.Hash) != 64 {
+		return
+	}
+	s.mu.Lock()
+	if s.assets == nil {
+		s.assets = map[string]*assetRx{}
+	}
+	rx := s.assets[d.Hash]
+	if rx == nil {
+		if len(s.assets) > 256 {
+			s.mu.Unlock()
+			return
+		}
+		rx = &assetRx{buf: map[uint64][]byte{}}
+		s.assets[d.Hash] = rx
+	}
+	rx.buf[d.Offset] = d.Chunk
+	var total int
+	for _, c := range rx.buf {
+		total += len(c)
+	}
+	s.mu.Unlock()
+	if total > 64<<20 {
+		return
+	}
+	if !d.Fim {
+		return
+	}
+	// monta na ordem dos offsets
+	var out []byte
+	for off := uint64(0); ; off += uint64(assetChunk) {
+		chunk, ok := rx.buf[off]
+		if !ok {
+			break
+		}
+		out = append(out, chunk...)
+		if len(chunk) < assetChunk {
+			break
+		}
+	}
+	if _, _, err := asset.Store(out); err == nil {
+		fmt.Fprintf(os.Stderr, "asset recebido: %s (%d bytes)\n", d.Hash[:12], len(out))
+	}
+	s.mu.Lock()
+	delete(s.assets, d.Hash)
+	s.mu.Unlock()
+}
+
+type assetRx struct {
+	buf map[uint64][]byte
 }
 
 // Announce envia nosso PeerInfo para um peer (dial no IP:porta da malha).

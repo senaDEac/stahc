@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"stahc/internal/asset"
 	"stahc/internal/backup"
 	"stahc/internal/crypto"
 	"stahc/internal/hw"
@@ -46,6 +47,7 @@ comandos:
   backup    gera backup criptografado do membro (.stahcbkp + frase)
   restore   restaura backup com a frase de recuperação
   roster    consulta membros+presença de um peer da malha
+  asset     assets P2P content-addressed (import/list/get)
 
 flags do invite:
   -endpoints  lista IP:porta de bootstrap separada por vírgula
@@ -88,6 +90,8 @@ func main() {
 		err = cmdBackup(os.Args[2:])
 	case "restore":
 		err = cmdRestore(os.Args[2:])
+	case "asset":
+		err = cmdAsset(os.Args[2:])
 	case "roster":
 		err = cmdRoster(os.Args[2:])
 	default:
@@ -1210,5 +1214,110 @@ func consoleLoop(myIP, to string, port int, self *pb.PeerInfo) {
 				sendTyping()
 			}
 		}
+	}
+}
+
+// cmdAsset gerencia assets content-addressed (relatorio §3.8):
+//
+//	stahc asset -import arquivo        → publica no store local (sha256)
+//	stahc asset -list                  → lista hashes locais
+//	stahc asset -get <hash> -from <ip> → baixa de um peer da malha
+func cmdAsset(args []string) error {
+	fs := flag.NewFlagSet("asset", flag.ExitOnError)
+	importPath := fs.String("import", "", "arquivo local para publicar no store")
+	list := fs.Bool("list", false, "lista assets locais")
+	getHash := fs.String("get", "", "hash sha256 do asset a baixar")
+	from := fs.String("from", "", "ip_fixo do peer que tem o asset")
+	me := fs.String("me", "", "meu ip_fixo (opcional, para o log do peer)")
+	port := fs.Int("port", 7777, "porta TCP da malha")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	switch {
+	case *importPath != "":
+		hash, size, err := asset.Import(*importPath)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("asset publicado: %s (%d bytes)\n", hash, size)
+		return nil
+	case *list:
+		hashes, err := asset.List()
+		if err != nil {
+			return err
+		}
+		for _, h := range hashes {
+			fmt.Println(h)
+		}
+		return nil
+	case *getHash != "":
+		if *from == "" {
+			return fmt.Errorf("informe -from <ip_fixo>")
+		}
+		return assetGet(*getHash, *from, *me, *port)
+	default:
+		return fmt.Errorf("uso: stahc asset -import <arq> | -list | -get <hash> -from <ip>")
+	}
+}
+
+// assetGet baixa um asset de um peer: envia ASSET_REQUEST e coleta
+// os ASSET_DATA até o bloco final, montando e gravando no store.
+func assetGet(hash, from, me string, port int) error {
+	c, err := protocol.Dial(mesh.Addr(from, port))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	env, err := protocol.NewEnvelope(pb.MessageType_ASSET_REQUEST, 1,
+		&pb.AssetRequest{Hash: hash, De: me}, "")
+	if err != nil {
+		return err
+	}
+	if err := c.Send(env); err != nil {
+		return err
+	}
+	chunks := map[uint64][]byte{}
+	var total int
+	for {
+		resp, err := c.Recv()
+		if err != nil {
+			return fmt.Errorf("conexão encerrada antes do fim do asset")
+		}
+		if resp.Tipo != pb.MessageType_ASSET_DATA {
+			continue
+		}
+		d := &pb.AssetData{}
+		if err := protocol.DecodePayload(resp, d); err != nil || d.Hash != hash {
+			continue
+		}
+		chunks[d.Offset] = d.Chunk
+		total += len(d.Chunk)
+		if total > 64<<20 {
+			return fmt.Errorf("asset grande demais (>64MiB)")
+		}
+		if !d.Fim {
+			continue
+		}
+		var out []byte
+		for off := uint64(0); ; off += 32 * 1024 {
+			ch, ok := chunks[off]
+			if !ok {
+				break
+			}
+			out = append(out, ch...)
+			if len(ch) < 32*1024 {
+				break
+			}
+		}
+		got, _, err := asset.Store(out)
+		if err != nil {
+			return err
+		}
+		if got != hash {
+			return fmt.Errorf("hash divergente: esperado %s, recebido %s", hash, got)
+		}
+		fmt.Printf("asset %s baixado (%d bytes)\n", hash[:12], len(out))
+		return nil
 	}
 }
