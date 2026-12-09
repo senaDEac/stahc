@@ -17,6 +17,7 @@ import (
 
 	"stahc/internal/asset"
 	"stahc/internal/backup"
+	"stahc/internal/blocks"
 	"stahc/internal/crypto"
 	"stahc/internal/hw"
 	"stahc/internal/invite"
@@ -47,6 +48,7 @@ comandos:
   backup    gera backup criptografado do membro (.stahcbkp + frase)
   restore   restaura backup com a frase de recuperação
   roster    consulta membros+presença de um peer da malha
+  block     bloqueia/desbloqueia ip_fixo (blocklist local)
   asset     assets P2P content-addressed (import/list/get)
 
 flags do invite:
@@ -94,6 +96,8 @@ func main() {
 		err = cmdAsset(os.Args[2:])
 	case "roster":
 		err = cmdRoster(os.Args[2:])
+	case "block":
+		err = cmdBlock(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -357,6 +361,9 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 	fmt.Fprintf(os.Stderr, "malha ouvindo em %s\n", ln.Addr())
 	srv := mesh.NewServer(node, myIP, port, initial)
 	srv.SetSelf(self)
+	if bl, err := blocks.Open(mustBlockPath()); err == nil {
+		srv.SetBlocks(bl)
+	}
 	go srv.RunHeartbeat(presence)
 	go func() {
 		time.Sleep(2 * time.Second) // deixa a malha estabilizar
@@ -478,6 +485,9 @@ func cmdSeed(args []string) error {
 		}
 		defer ln.Close()
 		srv = mesh.NewServer(node, myIP, *meshPort, initial)
+		if bl, err := blocks.Open(mustBlockPath()); err == nil {
+			srv.SetBlocks(bl)
+		}
 		if pub, err := node.PublicKey(); err == nil {
 			srv.SetSelf(&pb.PeerInfo{WgPubkey: pub, IpFixo: myIP})
 		} else {
@@ -1387,4 +1397,45 @@ func assetGetVia(hash, via, me string, port int) error {
 		}
 	}
 	return lastErr
+}
+
+func mustBlockPath() string {
+	p, err := blocks.DefaultPath()
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+// cmdBlock gerencia a blocklist local de ip_fixo:
+//
+//	stahc block -ip fd00:57ac::X     → bloqueia
+//	stahc block -ip fd00:57ac::X -off → desbloqueia
+//	stahc block -list                → lista bloqueados
+func cmdBlock(args []string) error {
+	fs := flag.NewFlagSet("block", flag.ExitOnError)
+	ip := fs.String("ip", "", "ip_fixo a bloquear/desbloquear")
+	off := fs.Bool("off", false, "desbloqueia em vez de bloquear")
+	list := fs.Bool("list", false, "lista bloqueados")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	bl, err := blocks.Open(mustBlockPath())
+	if err != nil {
+		return err
+	}
+	switch {
+	case *list:
+		for _, x := range bl.All() {
+			fmt.Println(x)
+		}
+		return nil
+	case *ip != "":
+		if *off {
+			return bl.Remove(*ip)
+		}
+		return bl.Add(*ip)
+	default:
+		return fmt.Errorf("uso: stahc block -ip <ip_fixo> [-off] | -list")
+	}
 }

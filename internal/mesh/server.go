@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"stahc/internal/asset"
+	"stahc/internal/blocks"
 	"stahc/internal/protocol"
 	pb "stahc/internal/protocol/pb"
 	"stahc/internal/transport/wg"
@@ -31,6 +32,7 @@ type Server struct {
 	offline   map[string]time.Time       // desde quando está offline (para eviction)
 	assets    map[string]*assetRx        // assets sendo recebidos por hash
 	providers map[string]map[string]bool // hash -> ip_fixo que anunciaram ter
+	blocks    *blocks.List               // blocklist local de ip_fixo
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -97,6 +99,10 @@ func (s *Server) handleConn(c *protocol.Conn) {
 		case pb.MessageType_PRESENCE:
 			p := &pb.Presence{}
 			if err := protocol.DecodePayload(env, p); err == nil {
+				if s.blocked(p.IpFixo) {
+					s.setOnline(p.IpFixo, false)
+					continue
+				}
 				s.touch(p.IpFixo)
 				if p.Peer != nil {
 					s.addPeer(p.Peer)
@@ -129,12 +135,17 @@ func (s *Server) handleConn(c *protocol.Conn) {
 		case pb.MessageType_TYPING:
 			t := &pb.Typing{}
 			if err := protocol.DecodePayload(env, t); err == nil {
-				s.touch(t.De)
-				fmt.Fprintf(os.Stderr, "\n[%s digitando...]\n", t.De)
+				if !s.blocked(t.De) {
+					s.touch(t.De)
+					fmt.Fprintf(os.Stderr, "\n[%s digitando...]\n", t.De)
+				}
 			}
 		case pb.MessageType_MSG_1TO1:
 			m := &pb.ChatMessage{}
 			if err := protocol.DecodePayload(env, m); err == nil {
+				if s.blocked(m.De) {
+					continue
+				}
 				s.touch(m.De)
 				fmt.Fprintf(os.Stderr, "[%s] %s\n", m.De, m.Texto)
 			}
@@ -177,6 +188,15 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 			go Announce(p, q.IpFixo, s.port)
 		}
 	}
+}
+
+// SetBlocks registra a blocklist local — peers nela têm mensagens,
+// presença e digitando descartados silenciosamente.
+func (s *Server) SetBlocks(l *blocks.List) { s.blocks = l }
+
+// blocked reporta se o ip está na blocklist.
+func (s *Server) blocked(ip string) bool {
+	return s.blocks != nil && ip != "" && ip != s.myIP && s.blocks.Contains(ip)
 }
 
 // SetSelf registra nossa identidade WG — usada no heartbeat PRESENCE.
