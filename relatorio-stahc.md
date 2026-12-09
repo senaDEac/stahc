@@ -112,7 +112,8 @@ Estação emissora                    Destinatário
 ```
 
 - O novo membro **já entra na rede protegida direto**: tabelas de endereço, ID e protocolos válidos vêm no pacote — zero configuração manual.
-- **Arquivos em repouso no disco**: tudo que for possível compactar vai em 7z com senha única compilada no app (só o usuário e o desenvolvedor conhecem). O app abre no uso e fecha ao sair — proteção casual contra bisbilhotagem, não segurança contra engenharia reversa.
+- **Arquivos em repouso no disco**: tudo que for possível compactar vai em 7z. A senha **não é única global** — é derivada por pacote de material do próprio convite (`SHA256(credencial + chave_privada_membro + salt)`), de modo que extrair a senha de um pacote não abre os demais. O app abre no uso e fecha ao sair — proteção casual contra bisbilhotagem, não segurança contra engenharia reversa.
+- **Anti-análise**: o app recusa operação normal em VM detectada (`hw.VmEvidence`, docs/protocolo.md §3.4) — pacotes abertos em ambiente de analista degradam para honeypot/comportamento mínimo.
 - O pacote pode ser baixado por **qualquer pessoa com o link** — a credencial de uso único + resposta graduada (§3.2) tratam replays e curiosos.
 - O registro de resgates é **distribuído e replicado** entre os peers online (gossip); nenhum nó é o único registrador. Convites são emitidos por qualquer membro e validados contra o registro replicado — os seeds Matrix não têm privilégio nesse papel (§3.3/§3.4).
 

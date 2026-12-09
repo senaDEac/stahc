@@ -40,6 +40,19 @@ Bootstrap  ──► novo peer:     confirmação + peers iniciais + registro re
 - A `hw_fingerprint` é coletada no primeiro boot e enviada no resgate; o pacote já carrega uma estimativa para comparação.
 - Todo o tráfego do handshake viaja dentro do Noise XX — credencial e fingerprint nunca em claro.
 
+### 2.1 Criptografia do pacote e arquivos em repouso
+
+Decisão: a senha do compactador **não é global** — é derivada por pacote:
+
+```
+senha_7z = SHA256( credencial_convite || chave_privada_membro || salt_fixo )
+```
+
+- Cada pacote tem senha distinta; extrair a senha de um pacote não abre os demais.
+- O app deriva a senha em runtime — ela nunca existe como string literal no binário.
+- **Regra de execução**: `vm_evidence` não-vazio → o app entra em modo degradado (sem descriptografar assets, sem tocar a malha real) — anti-análise coerente com o honeypot do §3.2 do relatório.
+- Limite assumido: engenharia reversa determinada extrai qualquer segredo compilado — a proteção é contra bisbilhotagem casual, não contra RE.
+
 ---
 
 ## 3. Hardware fingerprint (`hw_fingerprint`)
