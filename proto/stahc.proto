@@ -66,6 +66,14 @@ message RedeemResponse {
   repeated string peers_iniciais = 3;
 }
 
+// Chat 1:1 — payload de MSG_1TO1.
+message ChatMessage {
+  string de = 1;        // IP fixo fd00:57ac::X do remetente
+  string para = 2;      // IP fixo do destinatário
+  string texto = 3;
+  int64 ts = 4;         // unix millis
+}
+
 // Aviso de bloqueio propagado por gossip (resposta graduada nível 3).
 message BlockNotice {
   string id_convite = 1;

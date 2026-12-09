@@ -413,7 +413,7 @@ func (x *RedeemRequest) GetHwFingerprint() *HwFingerprint {
 // Resposta de resgate bem-sucedida.
 type RedeemResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	IpFixo          string                 `protobuf:"bytes,1,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"`                            // fd00:57ac::X
+	IpFixo          string                 `protobuf:"bytes,1,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"`                            // fd00:stahc::X
 	ConfigWireguard []byte                 `protobuf:"bytes,2,opt,name=config_wireguard,json=configWireguard,proto3" json:"config_wireguard,omitempty"` // peer config serializada
 	PeersIniciais   []string               `protobuf:"bytes,3,rep,name=peers_iniciais,json=peersIniciais,proto3" json:"peers_iniciais,omitempty"`
 	unknownFields   protoimpl.UnknownFields
@@ -471,6 +471,75 @@ func (x *RedeemResponse) GetPeersIniciais() []string {
 	return nil
 }
 
+// Chat 1:1 — payload de MSG_1TO1.
+type ChatMessage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	De            string                 `protobuf:"bytes,1,opt,name=de,proto3" json:"de,omitempty"`     // IP fixo fd00:57ac::X do remetente
+	Para          string                 `protobuf:"bytes,2,opt,name=para,proto3" json:"para,omitempty"` // IP fixo do destinatário
+	Texto         string                 `protobuf:"bytes,3,opt,name=texto,proto3" json:"texto,omitempty"`
+	Ts            int64                  `protobuf:"varint,4,opt,name=ts,proto3" json:"ts,omitempty"` // unix millis
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatMessage) Reset() {
+	*x = ChatMessage{}
+	mi := &file_stahc_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatMessage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatMessage) ProtoMessage() {}
+
+func (x *ChatMessage) ProtoReflect() protoreflect.Message {
+	mi := &file_stahc_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatMessage.ProtoReflect.Descriptor instead.
+func (*ChatMessage) Descriptor() ([]byte, []int) {
+	return file_stahc_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ChatMessage) GetDe() string {
+	if x != nil {
+		return x.De
+	}
+	return ""
+}
+
+func (x *ChatMessage) GetPara() string {
+	if x != nil {
+		return x.Para
+	}
+	return ""
+}
+
+func (x *ChatMessage) GetTexto() string {
+	if x != nil {
+		return x.Texto
+	}
+	return ""
+}
+
+func (x *ChatMessage) GetTs() int64 {
+	if x != nil {
+		return x.Ts
+	}
+	return 0
+}
+
 // Aviso de bloqueio propagado por gossip (resposta graduada nível 3).
 type BlockNotice struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -485,7 +554,7 @@ type BlockNotice struct {
 
 func (x *BlockNotice) Reset() {
 	*x = BlockNotice{}
-	mi := &file_stahc_proto_msgTypes[5]
+	mi := &file_stahc_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -497,7 +566,7 @@ func (x *BlockNotice) String() string {
 func (*BlockNotice) ProtoMessage() {}
 
 func (x *BlockNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[5]
+	mi := &file_stahc_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -510,7 +579,7 @@ func (x *BlockNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockNotice.ProtoReflect.Descriptor instead.
 func (*BlockNotice) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{5}
+	return file_stahc_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *BlockNotice) GetIdConvite() string {
@@ -591,7 +660,12 @@ const file_stahc_proto_rawDesc = "" +
 	"\x0eRedeemResponse\x12\x17\n" +
 	"\aip_fixo\x18\x01 \x01(\tR\x06ipFixo\x12)\n" +
 	"\x10config_wireguard\x18\x02 \x01(\fR\x0fconfigWireguard\x12%\n" +
-	"\x0epeers_iniciais\x18\x03 \x03(\tR\rpeersIniciais\"\x9c\x01\n" +
+	"\x0epeers_iniciais\x18\x03 \x03(\tR\rpeersIniciais\"W\n" +
+	"\vChatMessage\x12\x0e\n" +
+	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
+	"\x04para\x18\x02 \x01(\tR\x04para\x12\x14\n" +
+	"\x05texto\x18\x03 \x01(\tR\x05texto\x12\x0e\n" +
+	"\x02ts\x18\x04 \x01(\x03R\x02ts\"\x9c\x01\n" +
 	"\vBlockNotice\x12\x1d\n" +
 	"\n" +
 	"id_convite\x18\x01 \x01(\tR\tidConvite\x12\x17\n" +
@@ -637,7 +711,7 @@ func file_stahc_proto_rawDescGZIP() []byte {
 }
 
 var file_stahc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_stahc_proto_goTypes = []any{
 	(MessageType)(0),       // 0: stahc.MessageType
 	(*Envelope)(nil),       // 1: stahc.Envelope
@@ -645,7 +719,8 @@ var file_stahc_proto_goTypes = []any{
 	(*Invite)(nil),         // 3: stahc.Invite
 	(*RedeemRequest)(nil),  // 4: stahc.RedeemRequest
 	(*RedeemResponse)(nil), // 5: stahc.RedeemResponse
-	(*BlockNotice)(nil),    // 6: stahc.BlockNotice
+	(*ChatMessage)(nil),    // 6: stahc.ChatMessage
+	(*BlockNotice)(nil),    // 7: stahc.BlockNotice
 }
 var file_stahc_proto_depIdxs = []int32{
 	0, // 0: stahc.Envelope.tipo:type_name -> stahc.MessageType
@@ -668,7 +743,7 @@ func file_stahc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_stahc_proto_rawDesc), len(file_stahc_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

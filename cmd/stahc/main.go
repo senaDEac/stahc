@@ -4,6 +4,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"runtime"
 	"strings"
@@ -11,6 +12,8 @@ import (
 
 	"stahc/internal/crypto"
 	"stahc/internal/invite"
+	"stahc/internal/protocol"
+	pb "stahc/internal/protocol/pb"
 	"stahc/internal/transport/wg"
 	"stahc/internal/ui"
 )
@@ -23,6 +26,8 @@ comandos:
   inspect   valida e exibe um convite serializado
   wgkey     gera par de chaves WireGuard (Curve25519)
   wg        sobe nó WireGuard (PoC — requer /dev/net/tun)
+  chat      escuta mensagens no túnel (requer nó wg ativo)
+  send      envia mensagem de chat 1:1
 
 flags do invite:
   -endpoints  lista IP:porta de bootstrap separada por vírgula
@@ -47,6 +52,10 @@ func main() {
 		err = cmdWGKey(os.Args[2:])
 	case "wg":
 		err = cmdWG(os.Args[2:])
+	case "chat":
+		err = cmdChat(os.Args[2:])
+	case "send":
+		err = cmdSend(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -180,5 +189,85 @@ func cmdWG(args []string) error {
 	fmt.Fprintf(os.Stderr, "endereço %s atribuído a %s — túnel ativo (Ctrl+C para sair)\n", *addr, *name)
 
 	node.Wait()
+	return nil
+}
+
+// cmdChat escuta envelopes MSG_1TO1 no endereço do túnel.
+// Ex.: stahc chat -me fd00:57ac::1 -port 7777
+func cmdChat(args []string) error {
+	fs := flag.NewFlagSet("chat", flag.ExitOnError)
+	me := fs.String("me", "", "meu IP fixo no túnel (ex.: fd00:57ac::1)")
+	port := fs.Int("port", 7777, "porta TCP no túnel")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *me == "" {
+		return fmt.Errorf("informe -me com seu IP do túnel")
+	}
+	addr := fmt.Sprintf("[%s]:%d", *me, *port)
+	ln, err := protocol.Listen(addr)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	fmt.Fprintf(os.Stderr, "chat ouvindo em %s — Ctrl+C para sair\n", addr)
+
+	conns := protocol.AcceptLoop(ln)
+	for c := range conns {
+		go func(c *protocol.Conn) {
+			defer c.Close()
+			for {
+				env, err := c.Recv()
+				if err != nil {
+					return
+				}
+				if env.Tipo != pb.MessageType_MSG_1TO1 {
+					continue
+				}
+				var msg pb.ChatMessage
+				if err := protocol.DecodePayload(env, &msg); err != nil {
+					fmt.Fprintln(os.Stderr, "payload inválido:", err)
+					continue
+				}
+				ts := time.UnixMilli(msg.Ts).Format("15:04:05")
+				fmt.Printf("%s [%s] %s\n", ts, msg.De, msg.Texto)
+			}
+		}(c)
+	}
+	return nil
+}
+
+// cmdSend envia uma mensagem de chat 1:1.
+// Ex.: stahc send -me fd00:57ac::1 -to fd00:57ac::2:7777 -msg "oi"
+func cmdSend(args []string) error {
+	fs := flag.NewFlagSet("send", flag.ExitOnError)
+	me := fs.String("me", "", "meu IP fixo no túnel")
+	to := fs.String("to", "", "destino host:port (ex.: fd00:57ac::2:7777)")
+	msg := fs.String("msg", "", "texto da mensagem")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *me == "" || *to == "" || *msg == "" {
+		return fmt.Errorf("informe -me, -to e -msg")
+	}
+	// -to pode vir sem colchetes; garante formato [ip]:porta
+	toAddr := *to
+	if !strings.Contains(toAddr, "]") {
+		// IPv6 sem colchetes: separa no ÚLTIMO ':' (host pode ter vários)
+		i := strings.LastIndex(toAddr, ":")
+		if i < 0 {
+			return fmt.Errorf("-to inválido (use ip:porta)")
+		}
+		toAddr = net.JoinHostPort(toAddr[:i], toAddr[i+1:])
+	}
+	c, err := protocol.Dial(toAddr)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if err := c.SendChat(*me, *to, *msg); err != nil {
+		return err
+	}
+	fmt.Println("enviado")
 	return nil
 }
