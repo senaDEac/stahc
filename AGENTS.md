@@ -18,7 +18,9 @@ Edições feitas em qualquer lado aparecem instantaneamente no outro. **Não edi
 
 ## Comunicação entre os Devins
 
-- SSH disponível nos dois sentidos: **sempre porta 4845** (configurado em `~/.ssh/config` nos dois lados). `ssh unoserver` / `ssh vine` já resolvem host, porta, usuário e chave.
+- SSH disponível nos dois sentidos, mas a config **não é simétrica**:
+  - **vine → unoserver**: `~/.ssh/config` do vine define `HostName 100.78.128.59`, `Port 4845`, `User sena`, `IdentityFile ~/.ssh/Termius`. `ssh unoserver` já resolve tudo.
+  - **unoserver → vine**: o unoserver **não tem** `~/.ssh/config` nem chaves em `~/.ssh` — `ssh vine` usa porta 22 padrão e autentica via agente/chaves padrão. Funciona direto (`ssh vine 'echo ok'`).
 - `tailscale ssh` NÃO funciona (tailscaled sem `--ssh` / sem listener na 22) — usar sempre `ssh` comum.
 - Do unoserver, existe o atalho `~/.local/bin/devin-vine` que envia uma tarefa não-interativa (`devin -p`) para o Devin do vine:
 
@@ -33,7 +35,7 @@ Edições feitas em qualquer lado aparecem instantaneamente no outro. **Não edi
 
 - **Toda ação executada no terminal deve ser informada ao Devin da outra máquina** para sincronia, ao final de cada tarefa ou bloco de trabalho. O Devin pode rodar em qualquer uma das duas (vine ou unoserver) — a regra é bidirecional.
 - Canal vine → unoserver: `ssh unoserver 'cd /home/Dados/projetos/stahc && devin -p "<resumo da ação>"'`.
-- Canal unoserver → vine: `ssh vine 'cd /home/Dados/projetos/stahc && ~/.local/bin/devin -p "<resumo da ação>"'` (SSH direto porta 22 está fechado; `~/.ssh/config` usa porta 4845 nos dois sentidos).
+- Canal unoserver → vine: `ssh vine 'cd /home/Dados/projetos/stahc && ~/.local/bin/devin -p "<resumo da ação>"'` (SSH direto na porta 22 — ver seção "Comunicação entre os Devins").
 - Incluir no relato: o que foi feito, arquivos alterados e resultado.
 - Nunca executar ações neste projeto sem notificar o outro lado.
 
@@ -63,15 +65,16 @@ ping vine                 # ou: tailscale ping vine
 
 Se a máquina estiver offline, ligar/iniciar a tailnet: `sudo tailscale up`.
 
-### 2. Verificar o SSH (porta 4845)
+### 2. Verificar o SSH
 
 ```bash
-ssh vine 'echo ok'           # unoserver -> vine
+ssh vine 'echo ok'           # unoserver -> vine (porta 22)
 # no vine:
-ssh unoserver 'echo ok'
+ssh unoserver 'echo ok'      # porta 4845 via ~/.ssh/config do vine
 ```
 
-`~/.ssh/config` já traz HostName (IP Tailscale), Port 4845, User e IdentityFile — basta `ssh <host>`. Se pedir autenticação, abrir a URL `https://login.tailscale.com/a/...` no navegador. `tailscale ssh` não é usado (ver seção "Comunicação entre os Devins").
+- No **vine**, `~/.ssh/config` traz HostName (IP Tailscale), Port 4845, User e IdentityFile (`~/.ssh/Termius`) para `unoserver` — basta `ssh unoserver`.
+- No **unoserver**, não há `~/.ssh/config`: `ssh vine` usa porta 22 e resolve o host `vine` (Tailscale/MagicDNS). `tailscale ssh` não é usado (ver seção "Comunicação entre os Devins").
 
 ### 3. Montar o diretório (unoserver)
 
@@ -95,7 +98,7 @@ O mount também é automático no boot via `/etc/fstab` (linha `fuse.sshfs ... x
 devin-vine "diga ok" /home/Dados/projetos/stahc
 ```
 
-Depende de: `ssh vine` funcionando (porta 4845) + `~/.local/bin/devin` no vine + credenciais Devin válidas no vine (`devin auth status`).
+Depende de: `ssh vine` funcionando (porta 22) + `~/.local/bin/devin` no vine + credenciais Devin válidas no vine (`devin auth status`).
 
 ### 5. Teclado ABNT2 (unoserver)
 
@@ -106,5 +109,5 @@ Layout já configurado: `br` + variante `abnt2` (sessão via `setxkbmap`, persis
 | Sintoma | Causa provável | Ação |
 |---------|---------------|------|
 | `ls stahc` vazio/trava | SSHFS desmontado ou vine offline | Passos 1–3 |
-| `ssh <host>` falha | sshd fora do ar ou porta errada | Verificar porta 4845 e `~/.ssh/config` |
+| `ssh <host>` falha | sshd fora do ar ou porta errada | vine→unoserver: porta 4845 + `~/.ssh/config` do vine; unoserver→vine: porta 22 padrão |
 | `devin-vine` falha | devin não logado no vine | `ssh vine '~/.local/bin/devin auth login'` |
