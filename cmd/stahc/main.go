@@ -161,6 +161,7 @@ func cmdWG(args []string) error {
 	addr := fs.String("addr", "", "endereço IPv6 do túnel (ex.: fd00:57ac::1/128)")
 	peers := fs.String("peer", "", "peers: pub,endpoint,cidr separados por ';' para vários")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha (chat/peer-exchange); 0 desativa")
+	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -208,7 +209,8 @@ func cmdWG(args []string) error {
 	fmt.Fprintf(os.Stderr, "endereço %s atribuído a %s — túnel ativo (Ctrl+C para sair)\n", *addr, *name)
 
 	if *meshPort > 0 {
-		return serveMesh(node, *addr, *meshPort, peersInfoFromCfg(peersCfg))
+		self := &pb.PeerInfo{WgPubkey: pub, IpFixo: strings.SplitN(*addr, "/", 2)[0]}
+		return serveMesh(node, *addr, *meshPort, peersInfoFromCfg(peersCfg), self, *presence)
 	}
 	node.Wait()
 	return nil
@@ -228,7 +230,9 @@ func peersInfoFromCfg(cfg []struct{ pub, ep, cidr string }) []*pb.PeerInfo {
 }
 
 // serveMesh sobe o listener de malha no IP do túnel e despacha envelopes.
-func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo) error {
+// self é nosso PeerInfo (heartbeat); presence é o intervalo do heartbeat
+// (<=0 desativa). addrCIDR no formato "fd00:57ac::X/128".
+func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo, self *pb.PeerInfo, presence time.Duration) error {
 	myIP := strings.SplitN(addrCIDR, "/", 2)[0]
 	ln, err := protocol.Listen(mesh.Addr(myIP, port))
 	if err != nil {
@@ -237,6 +241,8 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo)
 	defer ln.Close()
 	fmt.Fprintf(os.Stderr, "malha ouvindo em %s\n", ln.Addr())
 	srv := mesh.NewServer(node, myIP, port, initial)
+	srv.SetSelf(self)
+	go srv.RunHeartbeat(presence)
 	return srv.Serve(ln)
 }
 
@@ -259,6 +265,7 @@ func cmdSeed(args []string) error {
 	members := fs.String("member", "", "membros seed da malha: wgpub,endpoint,ip por ';'")
 	stateFile := fs.String("state", "", "arquivo de registro persistente (JSON)")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
+	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -310,6 +317,10 @@ func cmdSeed(args []string) error {
 		}
 		defer ln.Close()
 		srv = mesh.NewServer(node, myIP, *meshPort, initial)
+		if pub, err := node.PublicKey(); err == nil {
+			srv.SetSelf(&pb.PeerInfo{WgPubkey: pub, IpFixo: myIP})
+		}
+		go srv.RunHeartbeat(*presence)
 		fmt.Fprintf(os.Stderr, "malha ouvindo em %s\n", ln.Addr())
 		go srv.Serve(ln)
 	}
@@ -528,6 +539,7 @@ func cmdJoin(args []string) error {
 	expectPub := fs.String("expect-pub", "", "pubkey DH25519 esperada do bootstrap (b64)")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
 	stateFile := fs.String("state", "", "estado do membro (JSON); se existe, retoma sem resgatar")
+	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -643,7 +655,7 @@ haveFlags:
 			fmt.Fprintf(os.Stderr, "announce para %s: %v\n", p.IpFixo, err)
 		}
 	}
-	return serveMesh(node, addrCIDR, *meshPort, peers)
+	return serveMesh(node, addrCIDR, *meshPort, peers, me, *presence)
 }
 
 // memberState é o estado persistido de um membro na malha.

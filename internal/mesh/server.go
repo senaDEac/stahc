@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"time"
 
 	"stahc/internal/protocol"
 	pb "stahc/internal/protocol/pb"
@@ -21,12 +22,21 @@ type Server struct {
 	port  int    // porta TCP da malha (para re-anunciar)
 	peers map[string]*pb.PeerInfo
 	mu    sync.Mutex
+
+	self     *pb.PeerInfo         // nossa identidade WG (para heartbeat)
+	presence map[string]time.Time // último sinal de vida por ip_fixo
+	online   map[string]bool      // último estado reportado
 }
 
 // NewServer cria o servidor de malha. peersIniciais são configurados
 // no WG pelo chamador (join/wg); aqui servem só para dedup de anúncios.
 func NewServer(node *wg.Node, myIP string, port int, peersIniciais []*pb.PeerInfo) *Server {
-	s := &Server{node: node, myIP: myIP, port: port, peers: map[string]*pb.PeerInfo{}}
+	s := &Server{
+		node: node, myIP: myIP, port: port,
+		peers: map[string]*pb.PeerInfo{},
+		presence: map[string]time.Time{},
+		online:   map[string]bool{},
+	}
 	for _, p := range peersIniciais {
 		if p.IpFixo != "" {
 			s.peers[p.IpFixo] = p
@@ -71,11 +81,22 @@ func (s *Server) handleConn(c *protocol.Conn) {
 		case pb.MessageType_PEER_EXCHANGE:
 			p := &pb.PeerInfo{}
 			if err := protocol.DecodePayload(env, p); err == nil {
+				s.touch(p.IpFixo)
 				s.addPeer(p)
+			}
+		case pb.MessageType_PRESENCE:
+			p := &pb.Presence{}
+			if err := protocol.DecodePayload(env, p); err == nil {
+				s.touch(p.IpFixo)
+				if p.Peer != nil {
+					s.addPeer(p.Peer)
+				}
+				s.setOnline(p.IpFixo, p.Online)
 			}
 		case pb.MessageType_MSG_1TO1:
 			m := &pb.ChatMessage{}
 			if err := protocol.DecodePayload(env, m); err == nil {
+				s.touch(m.De)
 				fmt.Fprintf(os.Stderr, "[%s] %s\n", m.De, m.Texto)
 			}
 		}
@@ -119,6 +140,113 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 	}
 }
 
+// SetSelf registra nossa identidade WG — usada no heartbeat PRESENCE.
+func (s *Server) SetSelf(p *pb.PeerInfo) { s.self = p }
+
+// Online reporta se o peer está online (visto dentro do timeout).
+func (s *Server) Online(ipFixo string, timeout time.Duration) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.presence[ipFixo]
+	return ok && time.Since(t) <= timeout
+}
+
+// Presence retorna ip_fixo → online para todos os peers conhecidos.
+func (s *Server) Presence(timeout time.Duration) map[string]bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]bool, len(s.peers))
+	for ip := range s.peers {
+		out[ip] = false
+		if t, ok := s.presence[ip]; ok && time.Since(t) <= timeout {
+			out[ip] = true
+		}
+	}
+	return out
+}
+
+// touch registra um sinal de vida do peer (qualquer envelope válido).
+func (s *Server) touch(ipFixo string) {
+	if ipFixo == "" || ipFixo == s.myIP {
+		return
+	}
+	s.mu.Lock()
+	s.presence[ipFixo] = time.Now()
+	s.mu.Unlock()
+}
+
+// setOnline aplica o flag online do Presence e loga transições.
+// Um heartbeat recebido já marca presença; online=false força offline.
+func (s *Server) setOnline(ipFixo string, online bool) {
+	if ipFixo == "" || ipFixo == s.myIP {
+		return
+	}
+	s.mu.Lock()
+	prev, seen := s.online[ipFixo]
+	s.online[ipFixo] = online
+	s.mu.Unlock()
+	if seen && prev != online {
+		fmt.Fprintf(os.Stderr, "presença: %s %s\n", ipFixo, map[bool]string{true: "online", false: "offline"}[online])
+	}
+}
+
+// RunHeartbeat envia Presence a todos os peers a cada interval e
+// varre peers sem sinal de vida há mais de 3 intervalos (offline).
+// Roda até o processo morrer — serveMesh/join vivem em foreground.
+func (s *Server) RunHeartbeat(interval time.Duration) {
+	if interval <= 0 {
+		return
+	}
+	timeout := 3 * interval
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	s.sendPresenceAll()
+	for range tick.C {
+		s.sendPresenceAll()
+		s.sweepPresence(timeout)
+	}
+}
+
+func (s *Server) sendPresenceAll() {
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP {
+			continue
+		}
+		go func(ip string) {
+			if err := SendPresence(s.self, ip, s.port); err != nil {
+				fmt.Fprintf(os.Stderr, "presence para %s: %v\n", ip, err)
+			}
+		}(p.IpFixo)
+	}
+}
+
+// sweepPresence marca offline peers conhecidos sem heartbeat recente.
+func (s *Server) sweepPresence(timeout time.Duration) {
+	now := time.Now()
+	s.mu.Lock()
+	stale := []string{}
+	for ip, t := range s.presence {
+		if now.Sub(t) > timeout {
+			stale = append(stale, ip)
+		}
+	}
+	s.mu.Unlock()
+	for _, ip := range stale {
+		s.mu.Lock()
+		if s.online[ip] {
+			s.online[ip] = false
+			s.mu.Unlock()
+			fmt.Fprintf(os.Stderr, "presença: %s offline (sem heartbeat)\n", ip)
+		} else {
+			s.mu.Unlock()
+		}
+		// evita crescer sem bound: esquece o timestamp velho
+		s.mu.Lock()
+		delete(s.presence, ip)
+		s.mu.Unlock()
+	}
+}
+
 // Announce envia nosso PeerInfo para um peer (dial no IP:porta da malha).
 func Announce(my *pb.PeerInfo, peerIP string, port int) error {
 	c, err := protocol.Dial(Addr(peerIP, port))
@@ -127,6 +255,29 @@ func Announce(my *pb.PeerInfo, peerIP string, port int) error {
 	}
 	defer c.Close()
 	env, err := protocol.NewEnvelope(pb.MessageType_PEER_EXCHANGE, 1, my, "")
+	if err != nil {
+		return err
+	}
+	return c.Send(env)
+}
+
+// SendPresence envia um heartbeat PRESENCE para um peer.
+func SendPresence(self *pb.PeerInfo, peerIP string, port int) error {
+	ipFixo := ""
+	if self != nil {
+		ipFixo = self.IpFixo
+	}
+	c, err := protocol.Dial(Addr(peerIP, port))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	env, err := protocol.NewEnvelope(pb.MessageType_PRESENCE, 1, &pb.Presence{
+		IpFixo: ipFixo,
+		Peer:   self,
+		Online: true,
+		Ts:     time.Now().UnixMilli(),
+	}, "")
 	if err != nil {
 		return err
 	}

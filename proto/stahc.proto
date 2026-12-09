@@ -77,6 +77,16 @@ message RedeemResponse {
   repeated PeerInfo peers = 4;  // malha atual para o novo membro
 }
 
+// Presença — heartbeat periódico entre membros da malha.
+// online = false marca saída graciosa; ausência de heartbeat
+// por > 3 intervalos também marca offline no receptor.
+message Presence {
+  string ip_fixo = 1;    // fd00:57ac::X de quem envia
+  PeerInfo peer = 2;     // identidade WG de quem envia (opcional)
+  bool online = 3;
+  int64 ts = 4;          // unix millis do envio
+}
+
 // Chat 1:1 — payload de MSG_1TO1.
 message ChatMessage {
   string de = 1;        // IP fixo fd00:57ac::X do remetente

@@ -155,10 +155,23 @@ VM detectada → **honeypot direto** (Nível 2 da resposta graduada), sem perío
 
 ---
 
+## 4.1 Presença (heartbeat)
+
+Todo membro com malha ativa envia `PRESENCE` a cada **15s** (flag `-presence`; `0` desativa) para todos os peers conhecidos, via dial TCP no IP fixo:porta da malha — mesmo padrão do `PEER_EXCHANGE`.
+
+- Payload `Presence`: `ip_fixo`, `peer` (PeerInfo próprio, opcional), `online`, `ts`.
+- **Qualquer envelope válido** recebido de um peer conta como sinal de vida (presença é atualizada em PEER_EXCHANGE, PRESENCE e MSG_1TO1).
+- **Online**: último sinal há ≤ 3 intervalos (45s). Além disso → **offline**.
+- Saída graciosa: `Ctrl+C` não envia `online=false` (processo morre); o timeout cobre esse caso. O flag `online` existe para desligamento limpo futuro.
+- Transições online↔offline são logadas no stderr do membro (`presença: fd00:57ac::X online|offline`).
+- `Presence.peer` permite registrar peers desconhecidos — equivale a um PEER_EXCHANGE implícito (dedup idempotente por IP+pubkey).
+
+---
+
 ## 5. Pendências a detalhar
 
 - Formato exato dos payloads protobuf por `tipo` (próxima iteração deste doc).
 - Mensagens offline: ordenação, idempotência, `msg_id`/`seq` por conversa.
-- Modelo de presença e semântica de "digitando...".
+- ~~Modelo de presença~~ — definido em §4.1; falta semântica de "digitando..." e estados além de online/offline.
 - Gossip de updates: campos `saltos_restantes`, `prioridade`, dedup.
 - Assets content-addressed: anúncio `ASSET_OFFER`, pedido `ASSET_REQUEST`, blocos `ASSET_DATA`.
