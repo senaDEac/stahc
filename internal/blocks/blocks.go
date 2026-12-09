@@ -94,9 +94,13 @@ func (l *List) Remove(ip string) error {
 }
 
 func (l *List) save() error {
+	ips := make([]string, 0, len(l.ips))
+	for ip := range l.ips {
+		ips = append(ips, ip)
+	}
 	data, err := json.MarshalIndent(struct {
 		IPs []string `json:"ips"`
-	}{IPs: l.All()}, "", "  ")
+	}{IPs: ips}, "", "  ")
 	if err != nil {
 		return err
 	}
