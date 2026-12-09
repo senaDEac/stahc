@@ -104,6 +104,12 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				s.touch(q.Solicitante)
 				s.answerDirectory(c)
 			}
+		case pb.MessageType_TYPING:
+			t := &pb.Typing{}
+			if err := protocol.DecodePayload(env, t); err == nil {
+				s.touch(t.De)
+				fmt.Fprintf(os.Stderr, "\n[%s digitando...]\n", t.De)
+			}
 		case pb.MessageType_MSG_1TO1:
 			m := &pb.ChatMessage{}
 			if err := protocol.DecodePayload(env, m); err == nil {

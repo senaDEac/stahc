@@ -40,6 +40,7 @@ const (
 	MessageType_ASSET_DATA       MessageType = 13
 	MessageType_BLOCK_NOTICE     MessageType = 14
 	MessageType_HONEYPOT_FEED    MessageType = 15
+	MessageType_TYPING           MessageType = 16
 )
 
 // Enum value maps for MessageType.
@@ -61,6 +62,7 @@ var (
 		13: "ASSET_DATA",
 		14: "BLOCK_NOTICE",
 		15: "HONEYPOT_FEED",
+		16: "TYPING",
 	}
 	MessageType_value = map[string]int32{
 		"MSG_UNKNOWN":      0,
@@ -79,6 +81,7 @@ var (
 		"ASSET_DATA":       13,
 		"BLOCK_NOTICE":     14,
 		"HONEYPOT_FEED":    15,
+		"TYPING":           16,
 	}
 )
 
@@ -854,6 +857,67 @@ func (x *ChatMessage) GetTs() int64 {
 	return 0
 }
 
+// "Digitando..." — enviado com throttle pelo console interativo.
+type Typing struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	De            string                 `protobuf:"bytes,1,opt,name=de,proto3" json:"de,omitempty"`     // ip_fixo de quem digita
+	Para          string                 `protobuf:"bytes,2,opt,name=para,proto3" json:"para,omitempty"` // ip_fixo do destinatário da conversa
+	Ts            int64                  `protobuf:"varint,3,opt,name=ts,proto3" json:"ts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Typing) Reset() {
+	*x = Typing{}
+	mi := &file_proto_stahc_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Typing) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Typing) ProtoMessage() {}
+
+func (x *Typing) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_stahc_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Typing.ProtoReflect.Descriptor instead.
+func (*Typing) Descriptor() ([]byte, []int) {
+	return file_proto_stahc_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *Typing) GetDe() string {
+	if x != nil {
+		return x.De
+	}
+	return ""
+}
+
+func (x *Typing) GetPara() string {
+	if x != nil {
+		return x.Para
+	}
+	return ""
+}
+
+func (x *Typing) GetTs() int64 {
+	if x != nil {
+		return x.Ts
+	}
+	return 0
+}
+
 // Aviso de bloqueio propagado por gossip (resposta graduada nível 3).
 type BlockNotice struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -868,7 +932,7 @@ type BlockNotice struct {
 
 func (x *BlockNotice) Reset() {
 	*x = BlockNotice{}
-	mi := &file_proto_stahc_proto_msgTypes[11]
+	mi := &file_proto_stahc_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -880,7 +944,7 @@ func (x *BlockNotice) String() string {
 func (*BlockNotice) ProtoMessage() {}
 
 func (x *BlockNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_stahc_proto_msgTypes[11]
+	mi := &file_proto_stahc_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -893,7 +957,7 @@ func (x *BlockNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockNotice.ProtoReflect.Descriptor instead.
 func (*BlockNotice) Descriptor() ([]byte, []int) {
-	return file_proto_stahc_proto_rawDescGZIP(), []int{11}
+	return file_proto_stahc_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BlockNotice) GetIdConvite() string {
@@ -1001,7 +1065,11 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
 	"\x04para\x18\x02 \x01(\tR\x04para\x12\x14\n" +
 	"\x05texto\x18\x03 \x01(\tR\x05texto\x12\x0e\n" +
-	"\x02ts\x18\x04 \x01(\x03R\x02ts\"\x9c\x01\n" +
+	"\x02ts\x18\x04 \x01(\x03R\x02ts\"<\n" +
+	"\x06Typing\x12\x0e\n" +
+	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
+	"\x04para\x18\x02 \x01(\tR\x04para\x12\x0e\n" +
+	"\x02ts\x18\x03 \x01(\x03R\x02ts\"\x9c\x01\n" +
 	"\vBlockNotice\x12\x1d\n" +
 	"\n" +
 	"id_convite\x18\x01 \x01(\tR\tidConvite\x12\x17\n" +
@@ -1011,7 +1079,7 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"emitido_em\x18\x04 \x01(\x03R\temitidoEm\x12\x1e\n" +
 	"\n" +
 	"assinatura\x18\x05 \x01(\tR\n" +
-	"assinatura*\xa2\x02\n" +
+	"assinatura*\xae\x02\n" +
 	"\vMessageType\x12\x0f\n" +
 	"\vMSG_UNKNOWN\x10\x00\x12\n" +
 	"\n" +
@@ -1032,7 +1100,9 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\n" +
 	"ASSET_DATA\x10\r\x12\x10\n" +
 	"\fBLOCK_NOTICE\x10\x0e\x12\x11\n" +
-	"\rHONEYPOT_FEED\x10\x0fB\x1cZ\x1astahc/internal/protocol/pbb\x06proto3"
+	"\rHONEYPOT_FEED\x10\x0f\x12\n" +
+	"\n" +
+	"\x06TYPING\x10\x10B\x1cZ\x1astahc/internal/protocol/pbb\x06proto3"
 
 var (
 	file_proto_stahc_proto_rawDescOnce sync.Once
@@ -1047,7 +1117,7 @@ func file_proto_stahc_proto_rawDescGZIP() []byte {
 }
 
 var file_proto_stahc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_proto_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_proto_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_proto_stahc_proto_goTypes = []any{
 	(MessageType)(0),        // 0: stahc.MessageType
 	(*Envelope)(nil),        // 1: stahc.Envelope
@@ -1061,7 +1131,8 @@ var file_proto_stahc_proto_goTypes = []any{
 	(*DirectoryAnswer)(nil), // 9: stahc.DirectoryAnswer
 	(*PeerEntry)(nil),       // 10: stahc.PeerEntry
 	(*ChatMessage)(nil),     // 11: stahc.ChatMessage
-	(*BlockNotice)(nil),     // 12: stahc.BlockNotice
+	(*Typing)(nil),          // 12: stahc.Typing
+	(*BlockNotice)(nil),     // 13: stahc.BlockNotice
 }
 var file_proto_stahc_proto_depIdxs = []int32{
 	0,  // 0: stahc.Envelope.tipo:type_name -> stahc.MessageType
@@ -1088,7 +1159,7 @@ func file_proto_stahc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_stahc_proto_rawDesc), len(file_proto_stahc_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

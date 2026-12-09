@@ -29,6 +29,7 @@ enum MessageType {
   ASSET_DATA = 13;
   BLOCK_NOTICE = 14;
   HONEYPOT_FEED = 15;
+  TYPING = 16;
 }
 
 // Fingerprint de hardware enviado no resgate (docs/protocolo.md §3).
@@ -109,6 +110,13 @@ message ChatMessage {
   string para = 2;      // IP fixo do destinatário
   string texto = 3;
   int64 ts = 4;         // unix millis
+}
+
+// "Digitando..." — enviado com throttle pelo console interativo.
+message Typing {
+  string de = 1;   // ip_fixo de quem digita
+  string para = 2; // ip_fixo do destinatário da conversa
+  int64 ts = 3;
 }
 
 // Aviso de bloqueio propagado por gossip (resposta graduada nível 3).

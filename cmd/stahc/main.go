@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"stahc/internal/backup"
 	"stahc/internal/crypto"
 	"stahc/internal/hw"
@@ -270,6 +272,7 @@ func cmdWG(args []string) error {
 	peers := fs.String("peer", "", "peers: pub,endpoint,cidr separados por ';' para vários")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha (chat/peer-exchange); 0 desativa")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
+	consoleTo := fs.String("console", "", "ip_fixo para chat interativo no stdin (console)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -318,7 +321,7 @@ func cmdWG(args []string) error {
 
 	if *meshPort > 0 {
 		self := &pb.PeerInfo{WgPubkey: pub, IpFixo: strings.SplitN(*addr, "/", 2)[0]}
-		return serveMesh(node, *addr, *meshPort, peersInfoFromCfg(peersCfg), self, *presence)
+		return serveMesh(node, *addr, *meshPort, peersInfoFromCfg(peersCfg), self, *presence, *consoleTo)
 	}
 	node.Wait()
 	return nil
@@ -340,7 +343,7 @@ func peersInfoFromCfg(cfg []struct{ pub, ep, cidr string }) []*pb.PeerInfo {
 // serveMesh sobe o listener de malha no IP do túnel e despacha envelopes.
 // self é nosso PeerInfo (heartbeat); presence é o intervalo do heartbeat
 // (<=0 desativa). addrCIDR no formato "fd00:57ac::X/128".
-func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo, self *pb.PeerInfo, presence time.Duration) error {
+func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo, self *pb.PeerInfo, presence time.Duration, consoleTo string) error {
 	myIP := strings.SplitN(addrCIDR, "/", 2)[0]
 	ln, err := protocol.Listen(mesh.Addr(myIP, port))
 	if err != nil {
@@ -351,6 +354,9 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 	srv := mesh.NewServer(node, myIP, port, initial)
 	srv.SetSelf(self)
 	go srv.RunHeartbeat(presence)
+	if consoleTo != "" {
+		go consoleLoop(myIP, consoleTo, port, self)
+	}
 	return srv.Serve(ln)
 }
 
@@ -690,6 +696,7 @@ func cmdJoin(args []string) error {
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
 	stateFile := fs.String("state", "", "estado do membro (JSON); se existe, retoma sem resgatar")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
+	consoleTo := fs.String("console", "", "ip_fixo para chat interativo no stdin (console)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -871,7 +878,7 @@ func cmdJoin(args []string) error {
 			fmt.Fprintf(os.Stderr, "announce para %s: %v\n", p.IpFixo, err)
 		}
 	}
-	return serveMesh(node, addrCIDR, *meshPort, peers, me, *presence)
+	return serveMesh(node, addrCIDR, *meshPort, peers, me, *presence, *consoleTo)
 }
 
 // persistPackageIdentity grava a identidade vinda do pacote em
@@ -1119,4 +1126,89 @@ func cmdRoster(args []string) error {
 		fmt.Printf("%-18s %-6v %-12s %s\n", e.Peer.GetIpFixo(), e.Online, ep, pub)
 	}
 	return nil
+}
+
+// consoleLoop é o chat interativo mínimo: stdin em raw mode, cada
+// linha vira MSG_1TO1 para consoleTo; atividade de teclas envia
+// TYPING com throttle de 3s. Enter envia, Ctrl+C sai.
+// Requer TTY — sem TTY retorna sem fazer nada.
+func consoleLoop(myIP, to string, port int, self *pb.PeerInfo) {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	fd := int(os.Stdin.Fd())
+	old, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+	if err != nil {
+		return // stdin não é TTY
+	}
+	newT := *old
+	newT.Lflag &^= unix.ECHO | unix.ICANON | unix.ISIG
+	if err := unix.IoctlSetTermios(fd, unix.TCSETS, &newT); err != nil {
+		return
+	}
+	defer unix.IoctlSetTermios(fd, unix.TCSETS, old)
+
+	fmt.Fprintf(os.Stderr, "\nconsole ativo — mensagens vão para %s (Enter envia, Ctrl+C sai)\n> ", to)
+	var line []rune
+	var lastTyping time.Time
+	sendTyping := func() {
+		if time.Since(lastTyping) < 3*time.Second {
+			return
+		}
+		lastTyping = time.Now()
+		go func() {
+			c, err := protocol.Dial(mesh.Addr(to, port))
+			if err != nil {
+				return
+			}
+			defer c.Close()
+			env, err := protocol.NewEnvelope(pb.MessageType_TYPING, 1,
+				&pb.Typing{De: myIP, Para: to, Ts: time.Now().UnixMilli()}, "")
+			if err == nil {
+				c.Send(env)
+			}
+		}()
+	}
+
+	buf := make([]byte, 256)
+	for {
+		n, err := os.Stdin.Read(buf)
+		if err != nil || n == 0 {
+			return
+		}
+		for _, ch := range buf[:n] {
+			switch {
+			case ch == 3: // Ctrl+C
+				fmt.Fprintln(os.Stderr, "\nconsole encerrado")
+				return
+			case ch == '\r' || ch == '\n':
+				if len(line) == 0 {
+					continue
+				}
+				texto := string(line)
+				line = line[:0]
+				fmt.Fprintf(os.Stderr, "\n> ")
+				go func() {
+					c, err := protocol.Dial(mesh.Addr(to, port))
+					if err != nil {
+						fmt.Fprintf(os.Stderr, "console: %v\n", err)
+						return
+					}
+					defer c.Close()
+					if err := c.SendChat(myIP, to, texto); err != nil {
+						fmt.Fprintf(os.Stderr, "console: %v\n", err)
+					}
+				}()
+			case ch == 127 || ch == 8: // backspace
+				if len(line) > 0 {
+					line = line[:len(line)-1]
+					fmt.Fprint(os.Stderr, "\b \b")
+				}
+			case ch >= 32 && ch < 127:
+				line = append(line, rune(ch))
+				fmt.Fprintf(os.Stderr, "%c", ch)
+				sendTyping()
+			}
+		}
+	}
 }
