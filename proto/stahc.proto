@@ -58,13 +58,22 @@ message RedeemRequest {
   string chave_ed25519_pub = 3; // gerada localmente pelo novo peer
   HwFingerprint hw_fingerprint = 4;
   string convite = 5;           // convite serializado completo (valida assinatura/expiração)
+  string wg_pubkey = 6;         // chave pública WireGuard do novo membro
+}
+
+// PeerInfo descreve um membro da malha para configuração WG.
+message PeerInfo {
+  string wg_pubkey = 1;
+  string endpoint = 2;          // IP:porta público reportado
+  string ip_fixo = 3;           // fd00:57ac::X
 }
 
 // Resposta de resgate bem-sucedida.
 message RedeemResponse {
-  string ip_fixo = 1;           // fd00:stahc::X
+  string ip_fixo = 1;           // fd00:57ac::X
   bytes config_wireguard = 2;   // peer config serializada
   repeated string peers_iniciais = 3;
+  repeated PeerInfo peers = 4;  // malha atual para o novo membro
 }
 
 // Chat 1:1 — payload de MSG_1TO1.

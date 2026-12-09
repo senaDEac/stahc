@@ -348,7 +348,8 @@ type RedeemRequest struct {
 	Credencial      string                 `protobuf:"bytes,2,opt,name=credencial,proto3" json:"credencial,omitempty"`
 	ChaveEd25519Pub string                 `protobuf:"bytes,3,opt,name=chave_ed25519_pub,json=chaveEd25519Pub,proto3" json:"chave_ed25519_pub,omitempty"` // gerada localmente pelo novo peer
 	HwFingerprint   *HwFingerprint         `protobuf:"bytes,4,opt,name=hw_fingerprint,json=hwFingerprint,proto3" json:"hw_fingerprint,omitempty"`
-	Convite         string                 `protobuf:"bytes,5,opt,name=convite,proto3" json:"convite,omitempty"` // convite serializado completo (valida assinatura/expiração)
+	Convite         string                 `protobuf:"bytes,5,opt,name=convite,proto3" json:"convite,omitempty"`                   // convite serializado completo (valida assinatura/expiração)
+	WgPubkey        string                 `protobuf:"bytes,6,opt,name=wg_pubkey,json=wgPubkey,proto3" json:"wg_pubkey,omitempty"` // chave pública WireGuard do novo membro
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -418,19 +419,88 @@ func (x *RedeemRequest) GetConvite() string {
 	return ""
 }
 
+func (x *RedeemRequest) GetWgPubkey() string {
+	if x != nil {
+		return x.WgPubkey
+	}
+	return ""
+}
+
+// PeerInfo descreve um membro da malha para configuração WG.
+type PeerInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WgPubkey      string                 `protobuf:"bytes,1,opt,name=wg_pubkey,json=wgPubkey,proto3" json:"wg_pubkey,omitempty"`
+	Endpoint      string                 `protobuf:"bytes,2,opt,name=endpoint,proto3" json:"endpoint,omitempty"`           // IP:porta público reportado
+	IpFixo        string                 `protobuf:"bytes,3,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"` // fd00:57ac::X
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PeerInfo) Reset() {
+	*x = PeerInfo{}
+	mi := &file_stahc_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PeerInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PeerInfo) ProtoMessage() {}
+
+func (x *PeerInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_stahc_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PeerInfo.ProtoReflect.Descriptor instead.
+func (*PeerInfo) Descriptor() ([]byte, []int) {
+	return file_stahc_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *PeerInfo) GetWgPubkey() string {
+	if x != nil {
+		return x.WgPubkey
+	}
+	return ""
+}
+
+func (x *PeerInfo) GetEndpoint() string {
+	if x != nil {
+		return x.Endpoint
+	}
+	return ""
+}
+
+func (x *PeerInfo) GetIpFixo() string {
+	if x != nil {
+		return x.IpFixo
+	}
+	return ""
+}
+
 // Resposta de resgate bem-sucedida.
 type RedeemResponse struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	IpFixo          string                 `protobuf:"bytes,1,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"`                            // fd00:stahc::X
+	IpFixo          string                 `protobuf:"bytes,1,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"`                            // fd00:57ac::X
 	ConfigWireguard []byte                 `protobuf:"bytes,2,opt,name=config_wireguard,json=configWireguard,proto3" json:"config_wireguard,omitempty"` // peer config serializada
 	PeersIniciais   []string               `protobuf:"bytes,3,rep,name=peers_iniciais,json=peersIniciais,proto3" json:"peers_iniciais,omitempty"`
+	Peers           []*PeerInfo            `protobuf:"bytes,4,rep,name=peers,proto3" json:"peers,omitempty"` // malha atual para o novo membro
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RedeemResponse) Reset() {
 	*x = RedeemResponse{}
-	mi := &file_stahc_proto_msgTypes[4]
+	mi := &file_stahc_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -442,7 +512,7 @@ func (x *RedeemResponse) String() string {
 func (*RedeemResponse) ProtoMessage() {}
 
 func (x *RedeemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[4]
+	mi := &file_stahc_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -455,7 +525,7 @@ func (x *RedeemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedeemResponse.ProtoReflect.Descriptor instead.
 func (*RedeemResponse) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{4}
+	return file_stahc_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RedeemResponse) GetIpFixo() string {
@@ -479,6 +549,13 @@ func (x *RedeemResponse) GetPeersIniciais() []string {
 	return nil
 }
 
+func (x *RedeemResponse) GetPeers() []*PeerInfo {
+	if x != nil {
+		return x.Peers
+	}
+	return nil
+}
+
 // Chat 1:1 — payload de MSG_1TO1.
 type ChatMessage struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -492,7 +569,7 @@ type ChatMessage struct {
 
 func (x *ChatMessage) Reset() {
 	*x = ChatMessage{}
-	mi := &file_stahc_proto_msgTypes[5]
+	mi := &file_stahc_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -504,7 +581,7 @@ func (x *ChatMessage) String() string {
 func (*ChatMessage) ProtoMessage() {}
 
 func (x *ChatMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[5]
+	mi := &file_stahc_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -517,7 +594,7 @@ func (x *ChatMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatMessage.ProtoReflect.Descriptor instead.
 func (*ChatMessage) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{5}
+	return file_stahc_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ChatMessage) GetDe() string {
@@ -562,7 +639,7 @@ type BlockNotice struct {
 
 func (x *BlockNotice) Reset() {
 	*x = BlockNotice{}
-	mi := &file_stahc_proto_msgTypes[6]
+	mi := &file_stahc_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -574,7 +651,7 @@ func (x *BlockNotice) String() string {
 func (*BlockNotice) ProtoMessage() {}
 
 func (x *BlockNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_stahc_proto_msgTypes[6]
+	mi := &file_stahc_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -587,7 +664,7 @@ func (x *BlockNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BlockNotice.ProtoReflect.Descriptor instead.
 func (*BlockNotice) Descriptor() ([]byte, []int) {
-	return file_stahc_proto_rawDescGZIP(), []int{6}
+	return file_stahc_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *BlockNotice) GetIdConvite() string {
@@ -656,7 +733,7 @@ const file_stahc_proto_rawDesc = "" +
 	"\x0eemissor_pubkey\x18\x05 \x01(\tR\remissorPubkey\x12\x1e\n" +
 	"\n" +
 	"assinatura\x18\x06 \x01(\tR\n" +
-	"assinatura\"\xd1\x01\n" +
+	"assinatura\"\xee\x01\n" +
 	"\rRedeemRequest\x12\x1d\n" +
 	"\n" +
 	"id_convite\x18\x01 \x01(\tR\tidConvite\x12\x1e\n" +
@@ -665,11 +742,17 @@ const file_stahc_proto_rawDesc = "" +
 	"credencial\x12*\n" +
 	"\x11chave_ed25519_pub\x18\x03 \x01(\tR\x0fchaveEd25519Pub\x12;\n" +
 	"\x0ehw_fingerprint\x18\x04 \x01(\v2\x14.stahc.HwFingerprintR\rhwFingerprint\x12\x18\n" +
-	"\aconvite\x18\x05 \x01(\tR\aconvite\"{\n" +
+	"\aconvite\x18\x05 \x01(\tR\aconvite\x12\x1b\n" +
+	"\twg_pubkey\x18\x06 \x01(\tR\bwgPubkey\"\\\n" +
+	"\bPeerInfo\x12\x1b\n" +
+	"\twg_pubkey\x18\x01 \x01(\tR\bwgPubkey\x12\x1a\n" +
+	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x17\n" +
+	"\aip_fixo\x18\x03 \x01(\tR\x06ipFixo\"\xa2\x01\n" +
 	"\x0eRedeemResponse\x12\x17\n" +
 	"\aip_fixo\x18\x01 \x01(\tR\x06ipFixo\x12)\n" +
 	"\x10config_wireguard\x18\x02 \x01(\fR\x0fconfigWireguard\x12%\n" +
-	"\x0epeers_iniciais\x18\x03 \x03(\tR\rpeersIniciais\"W\n" +
+	"\x0epeers_iniciais\x18\x03 \x03(\tR\rpeersIniciais\x12%\n" +
+	"\x05peers\x18\x04 \x03(\v2\x0f.stahc.PeerInfoR\x05peers\"W\n" +
 	"\vChatMessage\x12\x0e\n" +
 	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
 	"\x04para\x18\x02 \x01(\tR\x04para\x12\x14\n" +
@@ -720,25 +803,27 @@ func file_stahc_proto_rawDescGZIP() []byte {
 }
 
 var file_stahc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_stahc_proto_goTypes = []any{
 	(MessageType)(0),       // 0: stahc.MessageType
 	(*Envelope)(nil),       // 1: stahc.Envelope
 	(*HwFingerprint)(nil),  // 2: stahc.HwFingerprint
 	(*Invite)(nil),         // 3: stahc.Invite
 	(*RedeemRequest)(nil),  // 4: stahc.RedeemRequest
-	(*RedeemResponse)(nil), // 5: stahc.RedeemResponse
-	(*ChatMessage)(nil),    // 6: stahc.ChatMessage
-	(*BlockNotice)(nil),    // 7: stahc.BlockNotice
+	(*PeerInfo)(nil),       // 5: stahc.PeerInfo
+	(*RedeemResponse)(nil), // 6: stahc.RedeemResponse
+	(*ChatMessage)(nil),    // 7: stahc.ChatMessage
+	(*BlockNotice)(nil),    // 8: stahc.BlockNotice
 }
 var file_stahc_proto_depIdxs = []int32{
 	0, // 0: stahc.Envelope.tipo:type_name -> stahc.MessageType
 	2, // 1: stahc.RedeemRequest.hw_fingerprint:type_name -> stahc.HwFingerprint
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	5, // 2: stahc.RedeemResponse.peers:type_name -> stahc.PeerInfo
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_stahc_proto_init() }
@@ -752,7 +837,7 @@ func file_stahc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_stahc_proto_rawDesc), len(file_stahc_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

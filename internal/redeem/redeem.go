@@ -22,12 +22,14 @@ type Bootstrap struct {
 
 	mu           sync.Mutex
 	redeemed     map[string]bool // id_convite já usado
+	members      []*pb.PeerInfo  // malha atual (seed inicial + resgatados)
 	fingerprints map[string]*pb.HwFingerprint
 	nextIP       int // contador simples para PoC
 }
 
 // NewBootstrapKey gera o par de chaves do bootstrap.
-func NewBootstrapKey() (*Bootstrap, handshake.DHKey, error) {
+// seedMembers: membros iniciais da malha (ex.: os dois pais), no formato PeerInfo.
+func NewBootstrapKey(seedMembers []*pb.PeerInfo) (*Bootstrap, handshake.DHKey, error) {
 	kp, err := handshake.GenKey()
 	if err != nil {
 		return nil, kp, err
@@ -35,6 +37,7 @@ func NewBootstrapKey() (*Bootstrap, handshake.DHKey, error) {
 	return &Bootstrap{
 		static:       kp,
 		redeemed:     map[string]bool{},
+		members:      seedMembers,
 		fingerprints: map[string]*pb.HwFingerprint{},
 		nextIP:       0x100,
 	}, kp, nil
@@ -68,6 +71,13 @@ func (b *Bootstrap) Serve() error {
 
 // Close encerra o listener.
 func (b *Bootstrap) Close() error { return b.ln.Close() }
+
+// Members retorna a malha atual conhecida pelo bootstrap.
+func (b *Bootstrap) Members() []*pb.PeerInfo {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]*pb.PeerInfo(nil), b.members...)
+}
 
 func (b *Bootstrap) handle(c net.Conn) {
 	defer c.Close()
@@ -114,10 +124,23 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest) *pb.RedeemResponse {
 
 	ip := fmt.Sprintf("fd00:57ac::%x", b.nextIP)
 	b.nextIP++
+
+	peers := append([]*pb.PeerInfo(nil), b.members...)
+
+	// Registra o novo membro na malha (endpoint virá por report futuro;
+	// no PoC fica vazio — WG roaming aprende quando ele falar).
+	if req.WgPubkey != "" {
+		b.members = append(b.members, &pb.PeerInfo{
+			WgPubkey: req.WgPubkey,
+			IpFixo:   ip,
+		})
+	}
+
 	return &pb.RedeemResponse{
 		IpFixo:          ip,
 		ConfigWireguard: []byte("poc"),
 		PeersIniciais:   []string{"fd00:57ac::1"},
+		Peers:           peers,
 	}
 }
 
@@ -133,7 +156,8 @@ func (r *RedeemResult) Close() error { return r.Session.Close() }
 
 // Do executa o resgate: conecta, handshake XX, envia RedeemRequest
 // como payload da última mensagem do handshake, recebe RedeemResponse.
-func Do(addr, inviteStr, memberPubB64 string, fp *pb.HwFingerprint, expectBootstrapPub []byte) (*RedeemResult, error) {
+// wgPubB64: chave pública WireGuard do novo membro (vai no registro).
+func Do(addr, inviteStr, memberPubB64, wgPubB64 string, fp *pb.HwFingerprint, expectBootstrapPub []byte) (*RedeemResult, error) {
 	inv, err := invite.Parse(inviteStr)
 	if err != nil {
 		return nil, fmt.Errorf("convite inválido: %w", err)
@@ -159,6 +183,7 @@ func Do(addr, inviteStr, memberPubB64 string, fp *pb.HwFingerprint, expectBootst
 		ChaveEd25519Pub: memberPubB64,
 		HwFingerprint:   fp,
 		Convite:         inviteStr,
+		WgPubkey:        wgPubB64,
 	}
 	payload, _ := proto.Marshal(req)
 

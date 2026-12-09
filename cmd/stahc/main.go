@@ -33,6 +33,7 @@ comandos:
   send      envia mensagem de chat 1:1
   redeemd   sobe bootstrap de resgate (Noise XX)
   redeem    resgata um convite no bootstrap
+  join      resgata convite e entra na malha WG
 
 flags do invite:
   -endpoints  lista IP:porta de bootstrap separada por vírgula
@@ -65,6 +66,8 @@ func main() {
 		err = cmdRedeemDaemon(os.Args[2:])
 	case "redeem":
 		err = cmdRedeem(os.Args[2:])
+	case "join":
+		err = cmdJoin(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -282,14 +285,16 @@ func cmdSend(args []string) error {
 }
 
 // cmdRedeemDaemon sobe o bootstrap de resgate.
-// Ex.: stahc redeemd -listen :9997
+// -member "wgpub,endpoint,ip_fixo" — seed da malha (repetir com ';').
+// Ex.: stahc redeemd -listen :9997 -member "PUB,100.100.51.5:51820,fd00:57ac::1"
 func cmdRedeemDaemon(args []string) error {
 	fs := flag.NewFlagSet("redeemd", flag.ExitOnError)
 	listen := fs.String("listen", ":9997", "endereço TCP do bootstrap")
+	members := fs.String("member", "", "membros seed: wgpub,endpoint,ip separados por ';'")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	b, _, err := redeem.NewBootstrapKey()
+	b, _, err := redeem.NewBootstrapKey(parseMembers(*members))
 	if err != nil {
 		return err
 	}
@@ -297,9 +302,30 @@ func cmdRedeemDaemon(args []string) error {
 		return err
 	}
 	defer b.Close()
-	fmt.Fprintf(os.Stderr, "bootstrap de resgate em %s\n", *listen)
+	fmt.Fprintf(os.Stderr, "bootstrap de resgate em %s — %d membros seed\n", *listen, len(b.Members()))
 	fmt.Fprintf(os.Stderr, "pubkey DH25519 (pinada nos pacotes): %s\n", b.StaticPubB64())
 	return b.Serve()
+}
+
+// parseMembers converte "wgpub,endpoint,ip;wgpub2,endpoint2,ip2" em PeerInfo.
+func parseMembers(s string) []*pb.PeerInfo {
+	var out []*pb.PeerInfo
+	for _, m := range strings.Split(s, ";") {
+		m = strings.TrimSpace(m)
+		if m == "" {
+			continue
+		}
+		p := strings.Split(m, ",")
+		if len(p) != 3 {
+			continue
+		}
+		out = append(out, &pb.PeerInfo{
+			WgPubkey: strings.TrimSpace(p[0]),
+			Endpoint: strings.TrimSpace(p[1]),
+			IpFixo:   strings.TrimSpace(p[2]),
+		})
+	}
+	return out
 }
 
 // cmdRedeem executa o resgate de um convite.
@@ -334,7 +360,7 @@ func cmdRedeem(args []string) error {
 		expect = raw
 	}
 
-	res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), fp, expect)
+	res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), "", fp, expect)
 	if err != nil {
 		return err
 	}
@@ -352,4 +378,88 @@ func cmdRedeem(args []string) error {
 
 func hwCollect() (*pb.HwFingerprint, error) {
 	return hw.Collect()
+}
+
+// cmdJoin resgata o convite e sobe o nó WireGuard com os peers recebidos.
+// Ex.: stahc join -to 100.78.128.59:9997 -invite "stahc-invite1...." \
+//       -name stahc1 -listen 51821
+func cmdJoin(args []string) error {
+	fs := flag.NewFlagSet("join", flag.ExitOnError)
+	to := fs.String("to", "", "bootstrap host:port")
+	inv := fs.String("invite", "", "convite serializado")
+	name := fs.String("name", "stahc1", "nome da interface TUN")
+	listen := fs.Int("listen", 51821, "porta UDP WG")
+	expectPub := fs.String("expect-pub", "", "pubkey DH25519 esperada do bootstrap (b64)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *to == "" || *inv == "" {
+		return fmt.Errorf("informe -to e -invite")
+	}
+	if runtime.GOOS != "linux" {
+		return fmt.Errorf("join só implementado para linux por ora (TUN real)")
+	}
+
+	// 1. Gera identidade do membro (Ed25519) e chave WG.
+	id, err := crypto.LoadOrCreate()
+	if err != nil {
+		return err
+	}
+	wgPriv, wgPub, err := wg.GenKey()
+	if err != nil {
+		return err
+	}
+	fp, err := hwCollect()
+	if err != nil {
+		return err
+	}
+
+	var expect []byte
+	if *expectPub != "" {
+		raw, err := base64.StdEncoding.DecodeString(*expectPub)
+		if err != nil || len(raw) != 32 {
+			return fmt.Errorf("-expect-pub inválida")
+		}
+		expect = raw
+	}
+
+	// 2. Resgata o convite (Noise XX).
+	res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), wgPub, fp, expect)
+	if err != nil {
+		return err
+	}
+	defer res.Close()
+	if res.Resp.IpFixo == "" {
+		return fmt.Errorf("resgate rejeitado pelo bootstrap")
+	}
+	fmt.Fprintf(os.Stderr, "resgatado — IP %s, %d peers\n", res.Resp.IpFixo, len(res.Resp.Peers))
+	fmt.Fprintf(os.Stderr, "wg pubkey: %s (anotar para registrar nos seeds)\n", wgPub)
+
+	// 3. Sobe o nó WG com os peers recebidos.
+	node, err := wg.NewNode(*name, wgPriv, *listen)
+	if err != nil {
+		return err
+	}
+	defer node.Close()
+
+	addrCIDR := res.Resp.IpFixo + "/128"
+	routes := []string{}
+	for _, p := range res.Resp.Peers {
+		if p.Endpoint == "" || p.WgPubkey == "" || p.IpFixo == "" {
+			continue // membro sem endpoint reportado ainda — PoC
+		}
+		cidr := p.IpFixo + "/128"
+		if err := node.AddPeer(p.WgPubkey, p.Endpoint, cidr, 25); err != nil {
+			return fmt.Errorf("peer %s: %w", p.IpFixo, err)
+		}
+		routes = append(routes, cidr)
+	}
+	if err := node.Configure(addrCIDR, routes); err != nil {
+		return err
+	}
+
+	fmt.Fprintf(os.Stderr, "nó %s no ar — %s (%d peers) — túnel ativo\n",
+		*name, addrCIDR, len(routes))
+	node.Wait()
+	return nil
 }
