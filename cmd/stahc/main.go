@@ -17,6 +17,7 @@ import (
 	"stahc/internal/hw"
 	"stahc/internal/invite"
 	"stahc/internal/mesh"
+	"stahc/internal/pkgpack"
 	"stahc/internal/protocol"
 	pb "stahc/internal/protocol/pb"
 	"stahc/internal/redeem"
@@ -29,6 +30,7 @@ const usage = `uso: stahc <comando> [flags]
 comandos:
   id        mostra identidade Ed25519 e fingerprint de hardware
   invite    gera um convite de uso único
+  pack      gera convite-pacote .stahcpkg (app + identidade do novo membro)
   inspect   valida e exibe um convite serializado
   wgkey     gera par de chaves WireGuard (Curve25519)
   wg        sobe nó WireGuard (PoC — requer /dev/net/tun)
@@ -36,7 +38,7 @@ comandos:
   send      envia mensagem de chat 1:1
   redeemd   sobe bootstrap de resgate (Noise XX)
   redeem    resgata um convite no bootstrap
-  join      resgata convite e entra na malha WG
+  join      resgata convite e entra na malha WG (-invite ou -pkg/-key)
   seed      seed completo: WG + resgate + malha (emite convites)
 
 flags do invite:
@@ -56,6 +58,8 @@ func main() {
 		err = ui.ShowIdentity()
 	case "invite":
 		err = cmdInvite(os.Args[2:])
+	case "pack":
+		err = cmdPack(os.Args[2:])
 	case "inspect":
 		err = cmdInspect(os.Args[2:])
 	case "wgkey":
@@ -92,12 +96,7 @@ func cmdInvite(args []string) error {
 		return err
 	}
 
-	var eps []string
-	for _, e := range strings.Split(*endpoints, ",") {
-		if e = strings.TrimSpace(e); e != "" {
-			eps = append(eps, e)
-		}
-	}
+	eps := splitEndpoints(*endpoints)
 	if len(eps) == 0 {
 		return fmt.Errorf("informe -endpoints com ao menos um bootstrap node")
 	}
@@ -117,6 +116,104 @@ func cmdInvite(args []string) error {
 	fmt.Println(s)
 	fmt.Fprintf(os.Stderr, "convite %s — expira em %s\n", inv.IdConvite,
 		time.Unix(inv.ExpiraEm, 0).Format(time.RFC3339))
+	return nil
+}
+
+// splitEndpoints converte "a:1,b:2" em lista, ignorando vazios.
+func splitEndpoints(s string) []string {
+	var out []string
+	for _, e := range strings.Split(s, ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// cmdPack gera o convite-pacote: identidade Ed25519 + WG do novo membro,
+// convite assinado e metadados de bootstrap, tudo num container .stahcpkg
+// cifrado (AES-256-GCM). O unlock impresso deve acompanhar o arquivo.
+// Ex.: stahc pack -endpoints 100.78.128.59:9997 -out maria.stahcpkg
+func cmdPack(args []string) error {
+	fs := flag.NewFlagSet("pack", flag.ExitOnError)
+	endpoints := fs.String("endpoints", "", "lista IP:porta de bootstrap separada por vírgula")
+	ttlStr := fs.String("ttl", "24h", "validade do convite")
+	out := fs.String("out", "", "arquivo .stahcpkg de saída (default: stahc-convite-<id>.stahcpkg)")
+	ipFixo := fs.String("ip", "", "IP fixo reservado para o novo membro (informativo)")
+	bootstrapPub := fs.String("bootstrap-pub", "", "pubkey DH25519 do bootstrap p/ pinning (b64)")
+	withBinary := fs.Bool("binary", false, "embute o executável stahc atual no pacote")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	eps := splitEndpoints(*endpoints)
+	if len(eps) == 0 {
+		return fmt.Errorf("informe -endpoints com ao menos um bootstrap node")
+	}
+	ttl, err := time.ParseDuration(*ttlStr)
+	if err != nil {
+		return fmt.Errorf("ttl inválido: %w", err)
+	}
+
+	emissor, err := crypto.LoadOrCreate()
+	if err != nil {
+		return err
+	}
+	membro, err := crypto.Generate() // identidade do NOVO membro — gerada aqui, nunca no destinatário
+	if err != nil {
+		return err
+	}
+	wgPriv, wgPub, err := wg.GenKey()
+	if err != nil {
+		return err
+	}
+	invStr, inv, err := invite.Create(emissor, eps, ttl)
+	if err != nil {
+		return err
+	}
+
+	var bin []byte
+	if *withBinary {
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		if bin, err = os.ReadFile(exe); err != nil {
+			return fmt.Errorf("ler executável: %w", err)
+		}
+	}
+
+	unlockDisp, unlock, err := pkgpack.NewUnlock()
+	if err != nil {
+		return err
+	}
+	data, err := pkgpack.Build(pkgpack.Options{
+		Convite:        invStr,
+		IdentityPEM:    membro.MarshalPEM(),
+		IdentityPubB64: membro.PublicKeyB64(),
+		WgPrivB64:      wgPriv,
+		WgPubB64:       wgPub,
+		IpFixo:         *ipFixo,
+		BootstrapPub:   *bootstrapPub,
+		Endpoints:      eps,
+		Binary:         bin,
+	}, unlock)
+	if err != nil {
+		return err
+	}
+
+	outPath := *out
+	if outPath == "" {
+		outPath = "stahc-convite-" + inv.IdConvite + ".stahcpkg"
+	}
+	if err := os.WriteFile(outPath, data, 0o600); err != nil {
+		return err
+	}
+
+	fmt.Fprintf(os.Stderr, "pacote %s gravado (%d bytes)\n", outPath, len(data))
+	fmt.Fprintf(os.Stderr, "convite %s — expira em %s\n", inv.IdConvite,
+		time.Unix(inv.ExpiraEm, 0).Format(time.RFC3339))
+	fmt.Fprintf(os.Stderr, "UNLOCK (entregar junto ao pacote, ex.: fragmento da URL):\n%s\n", unlockDisp)
 	return nil
 }
 
@@ -151,8 +248,9 @@ func cmdWGKey(args []string) error {
 
 // cmdWG sobe um nó WireGuard PoC.
 // -peer formato: pubkeyB64,endpoint,allowedCIDR (repetir com vírgula para vários)
-// Ex.: stahc wg -name stahc0 -priv <b64> -listen 51820 -addr fd00:57ac::1/128 \
-//       -peer "PUB,100.78.128.59:51820,fd00:57ac::2/128"
+//
+//	Ex.: stahc wg -name stahc0 -priv <b64> -listen 51820 -addr fd00:57ac::1/128 \
+//	      -peer "PUB,100.78.128.59:51820,fd00:57ac::2/128"
 func cmdWG(args []string) error {
 	fs := flag.NewFlagSet("wg", flag.ExitOnError)
 	name := fs.String("name", "stahc0", "nome da interface TUN")
@@ -250,10 +348,11 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 // É o único que registra convites; membros não emitem (relatorio §3.4).
 // No resgate bem-sucedido, faz hot-add do novo peer no WG e repassa
 // via gossip — o novo membro nasce alcançável sem passo manual.
-// Ex.: stahc seed -name stahc0 -priv <b64> -listen 51820 \
-//       -addr fd00:57ac::2/128 -redeem :9997 \
-//       -peer "PUB,100.100.51.5:51820,fd00:57ac::1/128" \
-//       -member "PUB,100.100.51.5:51820,fd00:57ac::1"
+//
+//	Ex.: stahc seed -name stahc0 -priv <b64> -listen 51820 \
+//	      -addr fd00:57ac::2/128 -redeem :9997 \
+//	      -peer "PUB,100.100.51.5:51820,fd00:57ac::1/128" \
+//	      -member "PUB,100.100.51.5:51820,fd00:57ac::1"
 func cmdSeed(args []string) error {
 	fs := flag.NewFlagSet("seed", flag.ExitOnError)
 	name := fs.String("name", "stahc0", "nome da interface TUN")
@@ -527,12 +626,18 @@ func hwCollect() (*pb.HwFingerprint, error) {
 }
 
 // cmdJoin resgata o convite e sobe o nó WireGuard com os peers recebidos.
-// Ex.: stahc join -to 100.78.128.59:9997 -invite "stahc-invite1...." \
-//       -name stahc1 -listen 51821
+// Aceita convite serializado (-to/-invite) ou convite-pacote
+// (-pkg arquivo.stahcpkg -key stahc-key1....).
+//
+//	Ex.: stahc join -to 100.78.128.59:9997 -invite "stahc-invite1...." \
+//	      -name stahc1 -listen 51821
+//	  ou: stahc join -pkg maria.stahcpkg -key stahc-key1.XY...
 func cmdJoin(args []string) error {
 	fs := flag.NewFlagSet("join", flag.ExitOnError)
 	to := fs.String("to", "", "bootstrap host:port")
 	inv := fs.String("invite", "", "convite serializado")
+	pkgPath := fs.String("pkg", "", "convite-pacote .stahcpkg")
+	keyStr := fs.String("key", "", "unlock do pacote (stahc-key1....)")
 	name := fs.String("name", "stahc1", "nome da interface TUN")
 	listen := fs.Int("listen", 51821, "porta UDP WG")
 	endpoint := fs.String("endpoint", "", "endpoint WG público a reportar (IP:porta)")
@@ -543,22 +648,58 @@ func cmdJoin(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+
+	resuming := false
 	if *stateFile != "" {
 		if _, err := os.Stat(*stateFile); err == nil {
-			// retomada: -to/-invite não são obrigatórios
-			goto haveFlags
+			resuming = true
 		}
 	}
-	if *to == "" || *inv == "" {
-		return fmt.Errorf("informe -to e -invite (ou -state de um membro existente)")
+	if !resuming {
+		if *pkgPath != "" {
+			if *keyStr == "" {
+				return fmt.Errorf("-pkg requer -key (unlock do pacote)")
+			}
+		} else if *to == "" || *inv == "" {
+			return fmt.Errorf("informe -to e -invite, ou -pkg/-key (ou -state de um membro existente)")
+		}
 	}
-haveFlags:
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("join só implementado para linux por ora (TUN real)")
 	}
 
-	// 1. Identidade do membro.
-	id, err := crypto.LoadOrCreate()
+	// Abre o convite-pacote, se houver: traz convite, identidade,
+	// chaves WG e endpoints do novo membro.
+	var pkg *pkgpack.Package
+	if *pkgPath != "" {
+		raw, err := os.ReadFile(*pkgPath)
+		if err != nil {
+			return err
+		}
+		unlock, err := pkgpack.ParseUnlock(*keyStr)
+		if err != nil {
+			return err
+		}
+		pkg, err = pkgpack.Open(raw, unlock)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "pacote aberto — convite %s, %d endpoints\n",
+			pkg.Manifest.Convite[:min(24, len(pkg.Manifest.Convite))], len(pkg.Manifest.Endpoints))
+	}
+	inviteStr := *inv
+	if pkg != nil {
+		inviteStr = pkg.Manifest.Convite
+	}
+
+	// 1. Identidade do membro (do pacote, ou local).
+	var id *crypto.Identity
+	var err error
+	if pkg != nil {
+		id, err = crypto.ParseIdentity(pkg.IdentityPEM)
+	} else {
+		id, err = crypto.LoadOrCreate()
+	}
 	if err != nil {
 		return err
 	}
@@ -578,22 +719,49 @@ haveFlags:
 	}
 
 	if ipFixo == "" {
-		// 2. Resgata o convite (Noise XX).
-		wgPriv, wgPub, err = wg.GenKey()
-		if err != nil {
-			return err
+		// 2. Resgata o convite (Noise XX). Com pacote, chaves WG e
+		// pinning do bootstrap já vêm embarcados.
+		if pkg != nil {
+			wgPriv, wgPub = pkg.Manifest.WgPriv, pkg.Manifest.WgPub
+		} else {
+			wgPriv, wgPub, err = wg.GenKey()
+			if err != nil {
+				return err
+			}
+		}
+		expectB64 := *expectPub
+		if expectB64 == "" && pkg != nil {
+			expectB64 = pkg.Manifest.BootstrapPub
 		}
 		var expect []byte
-		if *expectPub != "" {
-			raw, err := base64.StdEncoding.DecodeString(*expectPub)
+		if expectB64 != "" {
+			raw, err := base64.StdEncoding.DecodeString(expectB64)
 			if err != nil || len(raw) != 32 {
-				return fmt.Errorf("-expect-pub inválida")
+				return fmt.Errorf("pubkey de bootstrap inválida")
 			}
 			expect = raw
 		}
-		res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), wgPub, *endpoint, fp, expect)
-		if err != nil {
-			return err
+		toAddrs := []string{*to}
+		if *to == "" && pkg != nil {
+			toAddrs = pkg.Manifest.Endpoints
+		}
+		var res *redeem.RedeemResult
+		var lastErr error
+		for _, addr := range toAddrs {
+			if addr == "" {
+				continue
+			}
+			res, lastErr = redeem.Do(addr, inviteStr, id.PublicKeyB64(), wgPub, *endpoint, fp, expect)
+			if lastErr == nil {
+				break
+			}
+			fmt.Fprintf(os.Stderr, "resgate em %s falhou: %v\n", addr, lastErr)
+		}
+		if res == nil {
+			if lastErr != nil {
+				return lastErr
+			}
+			return fmt.Errorf("nenhum endpoint de bootstrap disponível")
 		}
 		defer res.Close()
 		if res.Resp.IpFixo == "" {
@@ -603,6 +771,9 @@ haveFlags:
 		peers = res.Resp.Peers
 		fmt.Fprintf(os.Stderr, "resgatado — IP %s, %d peers\n", ipFixo, len(peers))
 		fmt.Fprintf(os.Stderr, "wg pubkey: %s\n", wgPub)
+		if pkg != nil {
+			persistPackageIdentity(id)
+		}
 	}
 
 	// 3. Sobe o nó WG com os peers conhecidos.
@@ -658,11 +829,32 @@ haveFlags:
 	return serveMesh(node, addrCIDR, *meshPort, peers, me, *presence)
 }
 
+// persistPackageIdentity grava a identidade vinda do pacote em
+// ~/.config/stahc/identity.key — somente se ainda não existir uma.
+// Se já houver uma chave diferente, avisa e mantém a local.
+func persistPackageIdentity(id *crypto.Identity) {
+	dir, err := crypto.Dir()
+	if err != nil {
+		return
+	}
+	path := filepath.Join(dir, "identity.key")
+	if raw, err := os.ReadFile(path); err == nil {
+		if old, err := crypto.ParseIdentity(raw); err == nil &&
+			old.PublicKeyB64() != id.PublicKeyB64() {
+			fmt.Fprintln(os.Stderr, "aviso: identidade local difere da do pacote — mantendo a existente")
+		}
+		return
+	}
+	if err := id.Save(path); err != nil {
+		fmt.Fprintf(os.Stderr, "aviso: não persistiu identidade do pacote: %v\n", err)
+	}
+}
+
 // memberState é o estado persistido de um membro na malha.
 type memberState struct {
-	WgPriv string        `json:"wg_priv"`
-	WgPub  string        `json:"wg_pub"`
-	IpFixo string        `json:"ip_fixo"`
+	WgPriv string         `json:"wg_priv"`
+	WgPub  string         `json:"wg_pub"`
+	IpFixo string         `json:"ip_fixo"`
 	Peers  []*pb.PeerInfo `json:"peers"`
 }
 

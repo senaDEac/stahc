@@ -73,11 +73,22 @@ func LoadOrCreate() (*Identity, error) {
 
 // Save grava a chave privada em PEM (0600) no path informado.
 func (id *Identity) Save(path string) error {
-	block := &pem.Block{Type: "STAHC ED25519 PRIVATE KEY", Bytes: id.priv}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, pem.EncodeToMemory(block), 0o600)
+	return os.WriteFile(path, id.MarshalPEM(), 0o600)
+}
+
+// MarshalPEM retorna a chave privada em PEM — mesmo formato de Save,
+// para transporte em memória (ex.: convite-pacote).
+func (id *Identity) MarshalPEM() []byte {
+	block := &pem.Block{Type: "STAHC ED25519 PRIVATE KEY", Bytes: id.priv}
+	return pem.EncodeToMemory(block)
+}
+
+// ParseIdentity decodifica uma Identity a partir de PEM no formato de Save.
+func ParseIdentity(pemBytes []byte) (*Identity, error) {
+	return parsePrivateKey(pemBytes)
 }
 
 func parsePrivateKey(raw []byte) (*Identity, error) {
