@@ -3,10 +3,12 @@ package main
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -525,22 +527,26 @@ func cmdJoin(args []string) error {
 	endpoint := fs.String("endpoint", "", "endpoint WG público a reportar (IP:porta)")
 	expectPub := fs.String("expect-pub", "", "pubkey DH25519 esperada do bootstrap (b64)")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
+	stateFile := fs.String("state", "", "estado do membro (JSON); se existe, retoma sem resgatar")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *to == "" || *inv == "" {
-		return fmt.Errorf("informe -to e -invite")
+	if *stateFile != "" {
+		if _, err := os.Stat(*stateFile); err == nil {
+			// retomada: -to/-invite não são obrigatórios
+			goto haveFlags
+		}
 	}
+	if *to == "" || *inv == "" {
+		return fmt.Errorf("informe -to e -invite (ou -state de um membro existente)")
+	}
+haveFlags:
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("join só implementado para linux por ora (TUN real)")
 	}
 
-	// 1. Gera identidade do membro (Ed25519) e chave WG.
+	// 1. Identidade do membro.
 	id, err := crypto.LoadOrCreate()
-	if err != nil {
-		return err
-	}
-	wgPriv, wgPub, err := wg.GenKey()
 	if err != nil {
 		return err
 	}
@@ -549,39 +555,56 @@ func cmdJoin(args []string) error {
 		return err
 	}
 
-	var expect []byte
-	if *expectPub != "" {
-		raw, err := base64.StdEncoding.DecodeString(*expectPub)
-		if err != nil || len(raw) != 32 {
-			return fmt.Errorf("-expect-pub inválida")
+	// Se há estado salvo, retoma sem resgatar (mesma chave WG e IP).
+	var wgPriv, wgPub, ipFixo string
+	var peers []*pb.PeerInfo
+	if *stateFile != "" {
+		if st, err := loadMemberState(*stateFile); err == nil {
+			wgPriv, wgPub, ipFixo, peers = st.WgPriv, st.WgPub, st.IpFixo, st.Peers
+			fmt.Fprintf(os.Stderr, "retomando membro %s (estado %s)\n", ipFixo, *stateFile)
 		}
-		expect = raw
 	}
 
-	// 2. Resgata o convite (Noise XX).
-	res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), wgPub, *endpoint, fp, expect)
-	if err != nil {
-		return err
+	if ipFixo == "" {
+		// 2. Resgata o convite (Noise XX).
+		wgPriv, wgPub, err = wg.GenKey()
+		if err != nil {
+			return err
+		}
+		var expect []byte
+		if *expectPub != "" {
+			raw, err := base64.StdEncoding.DecodeString(*expectPub)
+			if err != nil || len(raw) != 32 {
+				return fmt.Errorf("-expect-pub inválida")
+			}
+			expect = raw
+		}
+		res, err := redeem.Do(*to, *inv, id.PublicKeyB64(), wgPub, *endpoint, fp, expect)
+		if err != nil {
+			return err
+		}
+		defer res.Close()
+		if res.Resp.IpFixo == "" {
+			return fmt.Errorf("resgate rejeitado pelo bootstrap")
+		}
+		ipFixo = res.Resp.IpFixo
+		peers = res.Resp.Peers
+		fmt.Fprintf(os.Stderr, "resgatado — IP %s, %d peers\n", ipFixo, len(peers))
+		fmt.Fprintf(os.Stderr, "wg pubkey: %s\n", wgPub)
 	}
-	defer res.Close()
-	if res.Resp.IpFixo == "" {
-		return fmt.Errorf("resgate rejeitado pelo bootstrap")
-	}
-	fmt.Fprintf(os.Stderr, "resgatado — IP %s, %d peers\n", res.Resp.IpFixo, len(res.Resp.Peers))
-	fmt.Fprintf(os.Stderr, "wg pubkey: %s (anotar para registrar nos seeds)\n", wgPub)
 
-	// 3. Sobe o nó WG com os peers recebidos.
+	// 3. Sobe o nó WG com os peers conhecidos.
 	node, err := wg.NewNode(*name, wgPriv, *listen)
 	if err != nil {
 		return err
 	}
 	defer node.Close()
 
-	addrCIDR := res.Resp.IpFixo + "/128"
+	addrCIDR := ipFixo + "/128"
 	routes := []string{}
-	for _, p := range res.Resp.Peers {
+	for _, p := range peers {
 		if p.Endpoint == "" || p.WgPubkey == "" || p.IpFixo == "" {
-			continue // membro sem endpoint reportado ainda — PoC
+			continue
 		}
 		cidr := p.IpFixo + "/128"
 		if err := node.AddPeer(p.WgPubkey, p.Endpoint, cidr, 25); err != nil {
@@ -596,15 +619,23 @@ func cmdJoin(args []string) error {
 	fmt.Fprintf(os.Stderr, "nó %s no ar — %s (%d peers) — túnel ativo\n",
 		*name, addrCIDR, len(routes))
 
+	// Persiste o estado do membro para retomada futura.
+	if *stateFile != "" {
+		if err := saveMemberState(*stateFile, &memberState{
+			WgPriv: wgPriv, WgPub: wgPub, IpFixo: ipFixo, Peers: peers,
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "aviso: não salvou estado: %v\n", err)
+		}
+	}
+
 	if *meshPort <= 0 {
 		node.Wait()
 		return nil
 	}
 
 	// 4. Anuncia nosso PeerInfo aos peers e serve a malha.
-	myIP := res.Resp.IpFixo
-	me := &pb.PeerInfo{WgPubkey: wgPub, Endpoint: *endpoint, IpFixo: myIP}
-	for _, p := range res.Resp.Peers {
+	me := &pb.PeerInfo{WgPubkey: wgPub, Endpoint: *endpoint, IpFixo: ipFixo}
+	for _, p := range peers {
 		if p.IpFixo == "" {
 			continue
 		}
@@ -612,5 +643,39 @@ func cmdJoin(args []string) error {
 			fmt.Fprintf(os.Stderr, "announce para %s: %v\n", p.IpFixo, err)
 		}
 	}
-	return serveMesh(node, addrCIDR, *meshPort, res.Resp.Peers)
+	return serveMesh(node, addrCIDR, *meshPort, peers)
+}
+
+// memberState é o estado persistido de um membro na malha.
+type memberState struct {
+	WgPriv string        `json:"wg_priv"`
+	WgPub  string        `json:"wg_pub"`
+	IpFixo string        `json:"ip_fixo"`
+	Peers  []*pb.PeerInfo `json:"peers"`
+}
+
+func loadMemberState(path string) (*memberState, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	st := &memberState{}
+	if err := json.Unmarshal(raw, st); err != nil {
+		return nil, err
+	}
+	if st.WgPriv == "" || st.IpFixo == "" {
+		return nil, fmt.Errorf("estado incompleto")
+	}
+	return st, nil
+}
+
+func saveMemberState(path string, st *memberState) error {
+	raw, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, raw, 0o600)
 }
