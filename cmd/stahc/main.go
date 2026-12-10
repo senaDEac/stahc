@@ -574,6 +574,13 @@ func cmdSeed(args []string) error {
 				srv.Learn(p) // hot-add + gossip aos demais peers
 			}
 		}
+		// HONEYPOT_FEED: telemetria de abuso do resgate → gossip na malha.
+		b.SelfIP = myIP
+		b.OnObserve = func(f *pb.HoneypotFeed) {
+			if srv != nil {
+				srv.PublishHoney(f)
+			}
+		}
 		fmt.Fprintf(os.Stderr, "bootstrap de resgate em %s — pubkey: %s\n",
 			b.Addr(), b.StaticPubB64())
 		go b.Serve()

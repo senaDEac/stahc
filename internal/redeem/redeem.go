@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -36,7 +37,23 @@ type Bootstrap struct {
 	// hot-add no WG, pois o bootstrap é quem primeiro conhece o peer.
 	OnJoin func(p *pb.PeerInfo)
 
+	// OnObserve emite telemetria de abuso para a malha
+	// (HONEYPOT_FEED, docs/protocolo.md §4.2). SelfIP é o ip_fixo
+	// do observador (seed). Agregação anti-amplificação: nível ≥2
+	// emite na hora; 0/1 no máximo 1 feed por (alvo,motivo)/15min.
+	OnObserve func(f *pb.HoneypotFeed)
+	SelfIP    string
+
+	obsAgg map[string]*obsAgg // chave "alvo|motivo" → agregador
+	obsMu  sync.Mutex         // separado de mu: observe roda com e sem lock
+
 	statePath string // se != "", persiste registro em JSON
+}
+
+// obsAgg agrega ocorrências de um mesmo (alvo,motivo) entre emissões.
+type obsAgg struct {
+	count uint32
+	last  time.Time
 }
 
 // state é o formato do arquivo de registro persistente.
@@ -58,6 +75,7 @@ func NewBootstrapStateful(seedMembers []*pb.PeerInfo, path string) (*Bootstrap, 
 		members:      seedMembers,
 		fingerprints: map[string]*pb.HwFingerprint{},
 		badFP:        map[string]bool{},
+		obsAgg:       map[string]*obsAgg{},
 		nextIP:       0x100,
 		statePath:    path,
 	}
@@ -223,12 +241,57 @@ func (b *Bootstrap) handle(c net.Conn) {
 		return
 	}
 
-	resp, joined := b.validate(req)
+	resp, joined := b.validate(req, c.RemoteAddr().String())
 	raw, _ := proto.Marshal(resp)
 	sess.Send(raw)
 	if joined != nil && b.OnJoin != nil {
 		go b.OnJoin(joined)
 	}
+}
+
+// observe registra um evento de abuso e, se a agregação permitir,
+// emite HoneypotFeed via OnObserve (docs/protocolo.md §4.2).
+// nível ≥2 emite imediatamente; 0/1 no máximo 1 feed por
+// (alvo,motivo) a cada 15min — o resto só incrementa o contador.
+// Seguro chamar com ou sem b.mu (usa obsMu próprio).
+func (b *Bootstrap) observe(nivel pb.HoneypotNivel, motivo string, req *pb.RedeemRequest, alvo string) {
+	if b.OnObserve == nil {
+		return
+	}
+	fpHash, vmEv := "", []string(nil)
+	if req.HwFingerprint != nil {
+		fpHash = req.HwFingerprint.Hash
+		if len(req.HwFingerprint.VmEvidence) > 0 {
+			vmEv = []string{string(req.HwFingerprint.VmEvidence)}
+		}
+	}
+	key := alvo + "|" + motivo
+	b.obsMu.Lock()
+	if b.obsAgg == nil {
+		b.obsAgg = map[string]*obsAgg{}
+	}
+	a := b.obsAgg[key]
+	if a == nil {
+		a = &obsAgg{}
+		b.obsAgg[key] = a
+	}
+	a.count++
+	emit := nivel >= pb.HoneypotNivel_HONEYPOT_IMEDIATO ||
+		time.Since(a.last) >= 15*time.Minute
+	if emit {
+		a.last = time.Now()
+	}
+	count := a.count
+	b.obsMu.Unlock()
+	if !emit {
+		return
+	}
+	f := &pb.HoneypotFeed{
+		De: b.SelfIP, Ts: time.Now().Unix(), Alvo: alvo,
+		Nivel: nivel, Motivo: motivo, IdConvite: req.IdConvite,
+		FpHash: fpHash, VmEvidence: vmEv, Tentativas: count, Ttl: 4,
+	}
+	b.OnObserve(f)
 }
 
 // honeypotResponse devolve um sucesso plausível para alvos de
@@ -250,13 +313,15 @@ func (b *Bootstrap) honeypotResponse(req *pb.RedeemRequest) *pb.RedeemResponse {
 // validate aplica as regras do resgate com resposta graduada
 // (docs/protocolo.md §4): bloqueio / honeypot / sucesso.
 // Retorna a resposta e, em caso de sucesso, o PeerInfo do novo membro.
-func (b *Bootstrap) validate(req *pb.RedeemRequest) (*pb.RedeemResponse, *pb.PeerInfo) {
+func (b *Bootstrap) validate(req *pb.RedeemRequest, alvo string) (*pb.RedeemResponse, *pb.PeerInfo) {
 	// Valida assinatura + expiração do convite serializado.
 	inv, err := invite.Parse(req.Convite)
 	if err != nil || inv.IdConvite != req.IdConvite || inv.Credencial != req.Credencial {
+		b.observe(pb.HoneypotNivel_HONEYPOT_OBSERVACAO, "convite_invalido", req, alvo)
 		return &pb.RedeemResponse{}, nil // rejeição silenciosa
 	}
 	if invite.Expired(inv) {
+		b.observe(pb.HoneypotNivel_HONEYPOT_OBSERVACAO, "expirado", req, alvo)
 		return &pb.RedeemResponse{}, nil
 	}
 
@@ -274,9 +339,16 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest) (*pb.RedeemResponse, *pb.Pee
 	// - VM ou reuso de convite → honeypot: sucesso plausível, mas o
 	//   membro nunca entra na malha (túnel não fecha)
 	if fpHash != "" && b.badFP[fpHash] {
+		b.observe(pb.HoneypotNivel_HONEYPOT_BLOQUEIO, "fp_bloqueado", req, alvo)
 		return &pb.RedeemResponse{}, nil
 	}
 	if isVM || b.redeemed[req.IdConvite] {
+		motivo := "convite_reuso"
+		nivel := pb.HoneypotNivel_HONEYPOT_OBSERVACAO
+		if isVM {
+			motivo, nivel = "vm_detectada", pb.HoneypotNivel_HONEYPOT_IMEDIATO
+		}
+		b.observe(nivel, motivo, req, alvo)
 		b.redeemed[req.IdConvite] = true // queima o convite também no honeypot
 		if fpHash != "" {
 			b.badFP[fpHash] = true

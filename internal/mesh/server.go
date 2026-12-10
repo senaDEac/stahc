@@ -10,8 +10,11 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"stahc/internal/asset"
 	"stahc/internal/blocks"
@@ -286,7 +289,7 @@ func gossipRateLimited(t pb.MessageType) bool {
 	switch t {
 	case pb.MessageType_MSG_GROUP, pb.MessageType_UPDATE_PROPAGATE,
 		pb.MessageType_ASSET_OFFER, pb.MessageType_BLOCK_NOTICE,
-		pb.MessageType_GROUP_NOTICE:
+		pb.MessageType_GROUP_NOTICE, pb.MessageType_HONEYPOT_FEED:
 		return true
 	}
 	return false
@@ -427,6 +430,23 @@ func (s *Server) handleConn(c *protocol.Conn) {
 					s.applyGroupNotice(n)
 					s.gossipGroupNotice(n, env.MsgId)
 				}
+			}
+		case pb.MessageType_HONEYPOT_FEED:
+			f := &pb.HoneypotFeed{}
+			if err := protocol.DecodePayload(env, f); err == nil && f.De != "" {
+				s.touch(f.De)
+				if !s.verifyHoneyFeed(f) {
+					fmt.Fprintf(os.Stderr, "honeypot feed de %s rejeitado: assinatura inválida\n", f.De)
+					continue
+				}
+				if !s.checkIdentity(f.De, f.Pubkey) {
+					continue
+				}
+				if s.seen(env.MsgId) {
+					continue
+				}
+				s.appendHoneyFeed(f)
+				s.gossipHoneyFeed(f, env.MsgId)
 			}
 		case pb.MessageType_MSG_1TO1:
 			m := &pb.ChatMessage{}
@@ -1694,4 +1714,103 @@ func SendPresence(self *pb.PeerInfo, peerIP string, port int) error {
 		return err
 	}
 	return c.Send(env)
+}
+
+// --- HONEYPOT_FEED (docs/protocolo.md §4.2) ---
+// Telemetria de ataques observada pelo bootstrap de resgate, replicada
+// na malha como gossip assinado. Consultiva: nenhuma ação automática.
+
+// honeyPayload é o texto canônico assinado num HoneypotFeed.
+// vm_evidence vai como CSV de NOMES (nunca valores, §3.2); ttl fora.
+func honeyPayload(f *pb.HoneypotFeed) []byte {
+	return []byte(fmt.Sprintf("%s|%s|%s|%s|%s|%s|%d|%d|%s|%s",
+		f.De, f.Alvo, f.Nivel.String(), f.Motivo, f.IdConvite, f.FpHash,
+		f.Ts, f.Tentativas, strings.Join(f.VmEvidence, ","), f.Pubkey))
+}
+
+// SignHoneyFeed preenche pubkey+assinatura — exportado para testes/CLI.
+func SignHoneyFeed(id *crypto.Identity, f *pb.HoneypotFeed) {
+	if id == nil {
+		return
+	}
+	f.Pubkey = id.PublicKeyB64()
+	f.Assinatura = base64.RawURLEncoding.EncodeToString(id.Sign(honeyPayload(f)))
+}
+
+// verifyHoneyFeed exige assinatura válida — feed sem assinatura é drop
+// (não há transição legada para este tipo).
+func (s *Server) verifyHoneyFeed(f *pb.HoneypotFeed) bool {
+	if f.Assinatura == "" || f.Pubkey == "" {
+		return false
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(f.Assinatura)
+	if err != nil {
+		return false
+	}
+	return crypto.Verify(f.Pubkey, honeyPayload(f), sig) == nil
+}
+
+// PublishHoney emite um feed local: assina com a identidade do nó,
+// força de=s.myIP e ttl=4, registra em honeypot_feed.jsonl e envia a
+// todos os peers. Chamado pelo callback OnObserve do bootstrap.
+func (s *Server) PublishHoney(f *pb.HoneypotFeed) {
+	if f == nil {
+		return
+	}
+	f.De = s.myIP
+	f.Ttl = 4
+	SignHoneyFeed(s.signer, f)
+	s.appendHoneyFeed(f)
+	env, err := protocol.NewEnvelope(pb.MessageType_HONEYPOT_FEED, 1, f, protocol.NewMsgID())
+	if err != nil {
+		return
+	}
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP {
+			continue
+		}
+		go s.deliver(env, p.IpFixo)
+	}
+	fmt.Fprintf(os.Stderr, "honeypot: %s alvo=%s nivel=%s motivo=%s tentativas=%d\n",
+		f.De, f.Alvo, f.Nivel.String(), f.Motivo, f.Tentativas)
+}
+
+// appendHoneyFeed grava o evento em honeypot_feed.jsonl (0600,
+// append-only — "logs imutáveis", §3.2).
+func (s *Server) appendHoneyFeed(f *pb.HoneypotFeed) {
+	dir := s.storeDir
+	if dir == "" {
+		return
+	}
+	path := filepath.Join(dir, "honeypot_feed.jsonl")
+	raw, err := protojson.Marshal(f)
+	if err != nil {
+		return
+	}
+	fh, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return
+	}
+	defer fh.Close()
+	fh.Write(append(raw, '\n'))
+	fmt.Fprintf(os.Stderr, "honeypot[%s]: alvo=%s nivel=%s motivo=%s\n",
+		f.De, f.Alvo, f.Nivel.String(), f.Motivo)
+}
+
+// gossipHoneyFeed repropaga com ttl-1 (dedup por msg_id).
+func (s *Server) gossipHoneyFeed(f *pb.HoneypotFeed, msgID string) {
+	if f.Ttl <= 1 {
+		return
+	}
+	f.Ttl--
+	env, err := protocol.NewEnvelope(pb.MessageType_HONEYPOT_FEED, 1, f, msgID)
+	if err != nil {
+		return
+	}
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP {
+			continue
+		}
+		go s.deliver(env, p.IpFixo)
+	}
 }

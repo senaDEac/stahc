@@ -251,7 +251,7 @@ Criptografia em trânsito: malha TCP dentro do túnel WG; resgate Noise XX (`:po
 ### Pendências restantes
 
 - Afinidade de assets por conteúdo trocado (parcial: contatos primeiro no `-get`).
-- `HONEYPOT_FEED`: spec em §4.2 — implementação pendente (callback `OnObserve` no bootstrap + handler no mesh).
+- `HONEYPOT_FEED`: **implementado** (§4.2) — `OnObserve` no bootstrap, agregação 15min, gossip assinado, `honeypot_feed.jsonl`. Verificado E2E (convite_reuso/fp_bloqueado propagados seed→join).
 - DHT fallback para assets; multi-device formal (backup/restore já cobre identidade).
 - Empacotador `.stahcpkg`: liberar `stahc*` no firewall no primeiro boot.
 - Testes E2E automatizados (hoje manuais).
