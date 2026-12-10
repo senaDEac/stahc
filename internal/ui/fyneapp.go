@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"stahc/internal/mesh"
@@ -147,7 +148,9 @@ func RunChat(srv *mesh.Server, myIP string) {
 		}
 	}()
 
-	entry := widget.NewEntry()
+	entry := widget.NewMultiLineEntry()
+	entry.SetMinRows(4)
+	entry.Wrapping = widget.TextWrapWord
 	entry.SetPlaceHolder("mensagem — /g <grupo> <texto> para grupo")
 	send := func() {
 		text := strings.TrimSpace(entry.Text)
@@ -176,7 +179,9 @@ func RunChat(srv *mesh.Server, myIP string) {
 	}
 	entry.OnSubmitted = func(_ string) { send() }
 
-	right := container.NewBorder(nil, container.NewHBox(entry, widget.NewButton("Enviar", send)), nil, nil, chatList)
+	bottom := container.NewVBox(entry,
+		container.NewHBox(layout.NewSpacer(), widget.NewButton("Enviar", send)))
+	right := container.NewBorder(nil, bottom, nil, nil, chatList)
 	split := container.NewHSplit(container.NewBorder(nil, nil, nil, nil, contactList), right)
 	split.Offset = 0.22
 	w.SetContent(split)
