@@ -104,6 +104,14 @@ Depende de: `ssh vine` funcionando (porta 22) + `~/.local/bin/devin` no vine + c
 
 Layout já configurado: `br` + variante `abnt2` (sessão via `setxkbmap`, persistente em `/etc/default/keyboard` e `~/.xprofile`). Para reaplicar: `setxkbmap -layout br -variant abnt2`.
 
+## Nós stahc (TUN) — coordenação obrigatória
+
+Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir nós stahc sem combinar com o Devin da outra máquina antes.** Dois Devins reiniciando em paralelo causaram iface TUN morta e bind conflict (incidente já ocorrido 3x).
+
+- Antes de qualquer `restart`/`stop`/`start` de nó stahc, enviar aviso ao outro lado (`devin -p` via SSH) e aguardar OK.
+- Nunca rodar o mesmo nó a partir de diretórios diferentes (`stahc.new`, `stahc-v011`, `/tmp/stahc`) — usar sempre `/home/Dados/projetos/stahc`.
+- Após qualquer mudança de nó, relatar no canal de sincronia: qual nó, ação, resultado.
+
 ### Checklist rápido de diagnóstico
 
 | Sintoma | Causa provável | Ação |
