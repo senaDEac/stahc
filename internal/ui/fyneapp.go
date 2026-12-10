@@ -89,6 +89,7 @@ func RunChat(srv *mesh.Server, myIP string) {
 	var grupos []string
 	unread := map[string]int{}
 	wins := map[string]*chatWin{}
+	var mainList *widget.List
 
 	nomeDe := func(ip string) string {
 		mu.Lock()
@@ -223,6 +224,11 @@ func RunChat(srv *mesh.Server, myIP string) {
 				mu.Lock()
 				delete(wins, c.key)
 				mu.Unlock()
+				// List.Select ignora clique no item já selecionado —
+				// desselecionar permite reabrir a conversa no próximo clique
+				if mainList != nil {
+					mainList.UnselectAll()
+				}
 			})
 			mu.Lock()
 			wins[c.key] = cw
@@ -292,7 +298,6 @@ func RunChat(srv *mesh.Server, myIP string) {
 	// ---- janela principal: contatos + grupos ----
 	// itens: "c:<ip>" contatos, "g:<nome>" grupos
 	var itens []string
-	var mainList *widget.List
 	refreshMain := func() {
 		fyne.Do(func() {
 			mu.Lock()
