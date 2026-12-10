@@ -50,6 +50,7 @@ type Server struct {
 	releaseSigner   *crypto.Identity          // chave de release local (assina notices)
 	releasePub      string                    // pubkey de release confiável ("" = aceita tudo, PoC)
 	chatHook        func(ChatEvent)           // callback p/ UI (nil = só stderr)
+	contacts        *blocks.List              // contatos locais (contacts.json)
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -293,6 +294,9 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				fmt.Fprintf(os.Stderr, "[%s] %s\n", m.De, m.Texto)
 				if s.chatHook != nil {
 					s.chatHook(ChatEvent{De: m.De, Para: m.Para, Texto: m.Texto})
+				}
+				if m.De != "" {
+					s.AddContact(m.De) // remetente vira contato (modelo MSN)
 				}
 			}
 		}
@@ -1074,6 +1078,24 @@ type ChatEvent struct {
 // SetChatHook registra callback para mensagens recebidas (MSG_1TO1 e
 // MSG_GROUP). A UI usa para alimentar a janela sem fazer polling.
 func (s *Server) SetChatHook(fn func(ChatEvent)) { s.chatHook = fn }
+
+// SetContacts registra a lista de contatos locais — a UI exibe só eles.
+func (s *Server) SetContacts(l *blocks.List) { s.contacts = l }
+
+// Contacts retorna os ip_fixo dos contatos configurados.
+func (s *Server) Contacts() []string {
+	if s.contacts == nil {
+		return nil
+	}
+	return s.contacts.All()
+}
+
+// AddContact registra um contato (auto-add em MSG_1TO1 recebido e CLI).
+func (s *Server) AddContact(ip string) {
+	if s.contacts != nil {
+		_ = s.contacts.Add(ip)
+	}
+}
 
 // SetReleaseSigner registra a chave de release local: os notices
 // UPDATE_PROPAGATE passam a ser assinados (campo assinatura/pub).

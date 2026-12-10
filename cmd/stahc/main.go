@@ -108,6 +108,8 @@ func main() {
 		err = cmdRelease(os.Args[2:])
 	case "releasekey":
 		err = cmdReleaseKey(os.Args[2:])
+	case "contact":
+		err = cmdContact(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -382,6 +384,9 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 	if bl, err := blocks.Open(mustBlockPath()); err == nil {
 		srv.SetBlocks(bl)
 		srv.SetStoreDir(filepath.Dir(mustBlockPath()))
+		if cl, err := blocks.Open(contactPath()); err == nil {
+			srv.SetContacts(cl)
+		}
 	}
 	applyUpdateEnv(srv)
 	go srv.RunHeartbeat(presence)
@@ -1469,6 +1474,49 @@ func applyUpdateEnv(srv *mesh.Server) {
 			}
 		}
 	}
+}
+
+func contactPath() string {
+	if p := mustBlockPath(); p != "" {
+		return filepath.Join(filepath.Dir(p), "contacts.json")
+	}
+	return ""
+}
+
+// cmdContact gerencia a lista de contatos local (contacts.json).
+//
+//	stahc contact -add fd00:57ac::2 | -del ip | -list
+func cmdContact(args []string) error {
+	fs := flag.NewFlagSet("contact", flag.ExitOnError)
+	add := fs.String("add", "", "ip_fixo para adicionar aos contatos")
+	del := fs.String("del", "", "ip_fixo para remover dos contatos")
+	fs.Bool("list", false, "lista contatos (padrão)")
+	fs.Parse(args)
+	p := contactPath()
+	if p == "" {
+		return fmt.Errorf("home indisponível")
+	}
+	l, err := blocks.Open(p)
+	if err != nil {
+		return err
+	}
+	switch {
+	case *add != "":
+		if err := l.Add(*add); err != nil {
+			return err
+		}
+		fmt.Printf("contato adicionado: %s\n", *add)
+	case *del != "":
+		if err := l.Remove(*del); err != nil {
+			return err
+		}
+		fmt.Printf("contato removido: %s\n", *del)
+	default:
+		for _, ip := range l.All() {
+			fmt.Println(ip)
+		}
+	}
+	return nil
 }
 
 func mustBlockPath() string {
