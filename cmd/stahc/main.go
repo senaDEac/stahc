@@ -658,7 +658,16 @@ func cmdSend(args []string) error {
 		return err
 	}
 	defer c.Close()
-	if err := c.SendChat(*me, *to, *msg); err != nil {
+	// assina com a identidade local — receptores autenticam o "de"
+	m := &pb.ChatMessage{De: *me, Para: *to, Texto: *msg, Ts: time.Now().UnixMilli()}
+	if id, err := crypto.LoadOrCreate(); err == nil {
+		mesh.SignChatMsg(id, m)
+	}
+	env, err := protocol.NewEnvelope(pb.MessageType_MSG_1TO1, 1, m, protocol.NewMsgID())
+	if err != nil {
+		return err
+	}
+	if err := c.Send(env); err != nil {
 		return err
 	}
 	fmt.Println("enviado")

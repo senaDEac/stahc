@@ -323,6 +323,10 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				if g.De != "" && s.blocked(g.De) {
 					continue
 				}
+				if !s.verifyGroupMsg(g) {
+					fmt.Fprintf(os.Stderr, "msg grupo %s de %s rejeitada: assinatura inválida\n", g.Grupo, g.De)
+					continue
+				}
 				if s.seen(env.MsgId) {
 					continue // já visto neste gossip — evita tempestade
 				}
@@ -341,6 +345,10 @@ func (s *Server) handleConn(c *protocol.Conn) {
 			m := &pb.ChatMessage{}
 			if err := protocol.DecodePayload(env, m); err == nil {
 				if s.blocked(m.De) {
+					continue
+				}
+				if !s.verifyChatMsg(m) {
+					fmt.Fprintf(os.Stderr, "msg de %s rejeitada: assinatura inválida\n", m.De)
 					continue
 				}
 				if s.seen(env.MsgId) {
@@ -964,11 +972,86 @@ func (s *Server) seen(msgID string) bool {
 	return false
 }
 
+// chatSignPayload / groupSignPayload são os textos canônicos assinados.
+// ttl fica de fora (muda a cada re-gossip); pubkey entra para impedir
+// substituição de chave sem invalidar a assinatura.
+func chatSignPayload(m *pb.ChatMessage) []byte {
+	return []byte(fmt.Sprintf("%s|%s|%s|%d|%s", m.De, m.Para, m.Texto, m.Ts, m.Pubkey))
+}
+
+func groupSignPayload(g *pb.GroupMessage) []byte {
+	return []byte(fmt.Sprintf("%s|%s|%s|%d|%s", g.Grupo, g.De, g.Texto, g.Ts, g.Pubkey))
+}
+
+// SignChatMsg/SignGroupMsg preenchem pubkey+assinatura Ed25519 —
+// exportados para o CLI stateless (stahc send) assinar também.
+func SignChatMsg(id *crypto.Identity, m *pb.ChatMessage) {
+	if id == nil {
+		return
+	}
+	m.Pubkey = id.PublicKeyB64()
+	m.Assinatura = base64.RawURLEncoding.EncodeToString(id.Sign(chatSignPayload(m)))
+}
+
+func SignGroupMsg(id *crypto.Identity, g *pb.GroupMessage) {
+	if id == nil {
+		return
+	}
+	g.Pubkey = id.PublicKeyB64()
+	g.Assinatura = base64.RawURLEncoding.EncodeToString(id.Sign(groupSignPayload(g)))
+}
+
+func (s *Server) signChat(m *pb.ChatMessage)   { SignChatMsg(s.signer, m) }
+func (s *Server) signGroup(g *pb.GroupMessage) { SignGroupMsg(s.signer, g) }
+
+// checkIdentity aplica TOFU: peer desconhecido → aceita e aprende a
+// chave; peer com id_pubkey divergente → rejeita (possível sequestro
+// de ip_fixo). Retorna false para descartar a mensagem.
+func (s *Server) checkIdentity(ip, pub string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.peers[ip]
+	if !ok {
+		return true
+	}
+	if p.IdPubkey == "" {
+		p.IdPubkey = pub
+		return true
+	}
+	return p.IdPubkey == pub
+}
+
+// verifyChatMsg/verifyGroupMsg: mensagens sem assinatura passam
+// (transição legado); assinadas exigem assinatura válida e chave
+// consistente com o binding ip_fixo→id_pubkey já conhecido.
+func (s *Server) verifyChatMsg(m *pb.ChatMessage) bool {
+	if m.Assinatura == "" || m.Pubkey == "" {
+		return true
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(m.Assinatura)
+	if err != nil || crypto.Verify(m.Pubkey, chatSignPayload(m), sig) != nil {
+		return false
+	}
+	return s.checkIdentity(m.De, m.Pubkey)
+}
+
+func (s *Server) verifyGroupMsg(g *pb.GroupMessage) bool {
+	if g.Assinatura == "" || g.Pubkey == "" {
+		return true
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(g.Assinatura)
+	if err != nil || crypto.Verify(g.Pubkey, groupSignPayload(g), sig) != nil {
+		return false
+	}
+	return s.checkIdentity(g.De, g.Pubkey)
+}
+
 // SendChatTo entrega MSG_1TO1 ao peer. Se o peer está offline (ou o
 // envio falha), a mensagem entra na outbox e é entregue quando ele
 // voltar — store-and-forward no remetente (docs/protocolo.md §5).
 func (s *Server) SendChatTo(para, texto string) error {
 	m := &pb.ChatMessage{De: s.myIP, Para: para, Texto: texto, Ts: time.Now().UnixMilli()}
+	s.signChat(m)
 	env, err := protocol.NewEnvelope(pb.MessageType_MSG_1TO1, 1, m, protocol.NewMsgID())
 	if err != nil {
 		return err
@@ -997,6 +1080,7 @@ func (s *Server) SendGroupTo(grupo, texto string) error {
 		Grupo: grupo, De: s.myIP, Texto: texto,
 		Ts: time.Now().Unix(), Ttl: 4,
 	}
+	s.signGroup(g)
 	env, err := protocol.NewEnvelope(pb.MessageType_MSG_GROUP, 1, g, protocol.NewMsgID())
 	if err != nil {
 		return err

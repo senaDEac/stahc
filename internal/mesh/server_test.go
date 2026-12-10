@@ -78,3 +78,41 @@ func TestVerifyUpdatePayloadAlterado(t *testing.T) {
 		t.Fatal("payload adulterado deveria falhar")
 	}
 }
+
+func TestChatMsgAssinatura(t *testing.T) {
+	id, _ := crypto.Generate()
+	outro, _ := crypto.Generate()
+	s := &Server{signer: id, peers: map[string]*pb.PeerInfo{
+		"fd00:57ac::9": {IpFixo: "fd00:57ac::9"},
+	}}
+
+	// mensagem legítima assinada passa e aprende a chave (TOFU)
+	m := &pb.ChatMessage{De: "fd00:57ac::9", Para: "fd00:57ac::1", Texto: "oi", Ts: 1}
+	SignChatMsg(id, m)
+	if !s.verifyChatMsg(m) {
+		t.Fatal("mensagem assinada deveria passar")
+	}
+	if s.peers["fd00:57ac::9"].IdPubkey != id.PublicKeyB64() {
+		t.Fatal("TOFU não aprendeu id_pubkey")
+	}
+
+	// mesma identidade, texto adulterado → rejeita
+	m2 := &pb.ChatMessage{De: "fd00:57ac::9", Para: "fd00:57ac::1", Texto: "hackeado", Ts: 1,
+		Pubkey: m.Pubkey, Assinatura: m.Assinatura}
+	if s.verifyChatMsg(m2) {
+		t.Fatal("payload adulterado deveria falhar")
+	}
+
+	// chave diferente para mesmo ip → rejeita (sequestro de ip_fixo)
+	m3 := &pb.ChatMessage{De: "fd00:57ac::9", Para: "fd00:57ac::1", Texto: "oi", Ts: 1}
+	SignChatMsg(outro, m3)
+	if s.verifyChatMsg(m3) {
+		t.Fatal("chave divergente deveria falhar")
+	}
+
+	// sem assinatura → passa (transição legado)
+	m4 := &pb.ChatMessage{De: "fd00:57ac::9", Texto: "legado"}
+	if !s.verifyChatMsg(m4) {
+		t.Fatal("mensagem sem assinatura deveria passar")
+	}
+}

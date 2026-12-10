@@ -128,6 +128,8 @@ message GroupMessage {
   string texto = 3;
   int64 ts = 4;
   uint32 ttl = 5;        // saltos restantes
+  string pubkey = 6;     // Ed25519 do remetente (TOFU)
+  string assinatura = 7; // Ed25519 sobre grupo|de|texto|ts|pubkey
 }
 
 // Chat 1:1 — payload de MSG_1TO1.
@@ -136,6 +138,8 @@ message ChatMessage {
   string para = 2;      // IP fixo do destinatário
   string texto = 3;
   int64 ts = 4;         // unix millis
+  string pubkey = 5;    // Ed25519 do remetente (TOFU)
+  string assinatura = 6;// Ed25519 sobre de|para|texto|ts|pubkey
 }
 
 // Asset content-addressed (relatorio §3.8). O asset vive em
