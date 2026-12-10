@@ -47,7 +47,7 @@ type Server struct {
 	storeDir        string                    // ~/.config/stahc — outbox.json + history.jsonl
 	updateAssetHash string                    // sha256 do pacote de update (asset gossip)
 	updateNotas     string                    // notas da versão anunciada
-	releaseSigner   *crypto.Identity         // chave de release local (assina notices)
+	releaseSigner   *crypto.Identity          // chave de release local (assina notices)
 	releasePub      string                    // pubkey de release confiável ("" = aceita tudo, PoC)
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
@@ -637,6 +637,9 @@ func (s *Server) recvAsset(d *pb.AssetData) {
 	}
 	s.mu.Unlock()
 	if total > 64<<20 {
+		s.mu.Lock()
+		delete(s.assets, d.Hash)
+		s.mu.Unlock()
 		return
 	}
 	if !d.Fim {
@@ -654,6 +657,9 @@ func (s *Server) recvAsset(d *pb.AssetData) {
 			break
 		}
 	}
+	s.mu.Lock()
+	delete(s.assets, d.Hash)
+	s.mu.Unlock()
 	if _, _, err := asset.Store(out); err == nil {
 		fmt.Fprintf(os.Stderr, "asset recebido: %s (%d bytes)\n", d.Hash[:12], len(out))
 		go s.BroadcastAssets() // anuncia aos peers que agora temos
@@ -955,28 +961,63 @@ func (s *Server) gossipGroup(g *pb.GroupMessage, msgID string) {
 	}
 }
 
+// contiguousAsset retorna o maior prefixo contíguo de chunks a partir
+// do offset 0 — ponto seguro para retomar um download interrompido.
+func contiguousAsset(chunks map[uint64][]byte) uint64 {
+	var off uint64
+	for {
+		ch, ok := chunks[off]
+		if !ok {
+			return off
+		}
+		off += uint64(len(ch))
+		if len(ch) < assetChunk {
+			return off
+		}
+	}
+}
+
 // FetchAsset baixa um asset de um peer e grava no store local.
 // Retorna o tamanho em bytes. Usado pelo CLI e pelo auto-update.
+// Em falha, retenta até 4 vezes resumindo do último offset contíguo.
 func FetchAsset(hash, from, me string, port int) (int, error) {
+	chunks := map[uint64][]byte{}
+	var lastErr error
+	for attempt := 0; attempt < 4; attempt++ {
+		n, done, err := fetchAssetOnce(hash, from, me, port, chunks)
+		if done {
+			return n, nil
+		}
+		lastErr = err
+		if contiguousAsset(chunks) == 0 && attempt > 0 {
+			break // sem progresso — não adianta insistir
+		}
+	}
+	return 0, lastErr
+}
+
+// fetchAssetOnce executa uma tentativa de download a partir do offset
+// contíguo atual; preenche chunks e retorna (bytes totais, concluído, erro).
+func fetchAssetOnce(hash, from, me string, port int, chunks map[uint64][]byte) (int, bool, error) {
+	start := contiguousAsset(chunks)
 	c, err := protocol.Dial(Addr(from, port))
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	defer c.Close()
 	env, err := protocol.NewEnvelope(pb.MessageType_ASSET_REQUEST, 1,
-		&pb.AssetRequest{Hash: hash, De: me}, "")
+		&pb.AssetRequest{Hash: hash, De: me, Offset: start}, "")
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if err := c.Send(env); err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	chunks := map[uint64][]byte{}
 	var total int
 	for {
 		resp, err := c.Recv()
 		if err != nil {
-			return 0, fmt.Errorf("conexão encerrada antes do fim do asset")
+			return 0, false, fmt.Errorf("conexão encerrada antes do fim do asset")
 		}
 		if resp.Tipo != pb.MessageType_ASSET_DATA {
 			continue
@@ -988,30 +1029,30 @@ func FetchAsset(hash, from, me string, port int) (int, error) {
 		chunks[d.Offset] = d.Chunk
 		total += len(d.Chunk)
 		if total > 64<<20 {
-			return 0, fmt.Errorf("asset grande demais (>64MiB)")
+			return 0, false, fmt.Errorf("asset grande demais (>64MiB)")
 		}
 		if !d.Fim {
 			continue
 		}
 		var out []byte
-		for off := uint64(0); ; off += 32 * 1024 {
+		for off := uint64(0); ; off += uint64(assetChunk) {
 			ch, ok := chunks[off]
 			if !ok {
 				break
 			}
 			out = append(out, ch...)
-			if len(ch) < 32*1024 {
+			if len(ch) < assetChunk {
 				break
 			}
 		}
 		got, _, err := asset.Store(out)
 		if err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		if got != hash {
-			return 0, fmt.Errorf("hash divergente: esperado %s, recebido %s", hash, got)
+			return 0, false, fmt.Errorf("hash divergente: esperado %s, recebido %s", hash, got)
 		}
-		return len(out), nil
+		return len(out), true, nil
 	}
 }
 

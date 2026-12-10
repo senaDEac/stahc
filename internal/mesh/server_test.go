@@ -53,6 +53,22 @@ func TestVerifyUpdateSemAssinatura(t *testing.T) {
 	}
 }
 
+func TestContiguousAsset(t *testing.T) {
+	full := make([]byte, assetChunk)
+	chunks := map[uint64][]byte{
+		0:              full,
+		assetChunk:     full,
+		2 * assetChunk: []byte{1, 2, 3}, // último parcial — termina aqui
+		3 * assetChunk: full,            // depois do parcial — não alcançado
+	}
+	if got := contiguousAsset(chunks); got != 2*assetChunk+3 {
+		t.Fatalf("contíguo = %d, esperado %d", got, 2*assetChunk+3)
+	}
+	if got := contiguousAsset(map[uint64][]byte{}); got != 0 {
+		t.Fatalf("vazio = %d, esperado 0", got)
+	}
+}
+
 func TestVerifyUpdatePayloadAlterado(t *testing.T) {
 	id, _ := crypto.Generate()
 	s := &Server{releasePub: id.PublicKeyB64()}
