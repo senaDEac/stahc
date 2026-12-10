@@ -8,7 +8,7 @@ import (
 )
 
 // Version é a versão corrente (semver simples x.y.z).
-var Version = "0.1.0"
+var Version = "0.1.1"
 
 // Newer reporta se a > b comparando componentes numéricos.
 // Componentes não-numéricos e sufixos são ignorados na comparação.

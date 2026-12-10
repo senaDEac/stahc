@@ -421,12 +421,23 @@ func (s *Server) RunHeartbeat(interval time.Duration) {
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	s.sendPresenceAll()
+	ticks := 0
 	for range tick.C {
 		s.sendPresenceAll()
 		s.sweepPresence(timeout)
 		s.broadcastNewBlocks()
+		ticks++
+		if ticks%updateRebroadcastTicks == 0 {
+			// reanuncia a versão: peers que entraram depois do boot
+			// ou perderam o gossip inicial ainda ficam sabendo
+			s.BroadcastUpdates()
+		}
 	}
 }
+
+// updateRebroadcastTicks é o período (em ticks de heartbeat) do
+// reenvio do UPDATE_PROPAGATE. Com presence=15s, ~10 min.
+const updateRebroadcastTicks = 40
 
 func (s *Server) sendPresenceAll() {
 	for _, p := range s.Peers() {
