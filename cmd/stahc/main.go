@@ -124,6 +124,8 @@ func main() {
 		err = cmdGroup(os.Args[2:])
 	case "grouprole":
 		err = cmdGroupRole(os.Args[2:])
+	case "firewall":
+		err = cmdFirewall(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -438,6 +440,7 @@ func cmdSeed(args []string) error {
 	addr := fs.String("addr", "", "endereço IPv6 do túnel (ex.: fd00:57ac::2/128)")
 	peers := fs.String("peer", "", "peers WG estáticos: pub,endpoint,cidr por ';'")
 	redeemAddr := fs.String("redeem", "", "endereço TCP do bootstrap de resgate")
+	prefix := fs.String("prefix", "fd00:57ac::", "prefixo IPv6 dos ip_fixo atribuídos")
 	members := fs.String("member", "", "membros seed da malha: wgpub,endpoint,ip por ';'")
 	stateFile := fs.String("state", "", "arquivo de registro persistente (JSON)")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
@@ -574,6 +577,7 @@ func cmdSeed(args []string) error {
 		}
 		// HONEYPOT_FEED: telemetria de abuso do resgate → gossip na malha.
 		b.SelfIP = myIP
+		b.Prefix = *prefix
 		b.OnObserve = func(f *pb.HoneypotFeed) {
 			if srv != nil {
 				srv.PublishHoney(f)
@@ -1405,11 +1409,12 @@ func assetGetVia(hash, via, me string, port int) error {
 	if err := protocol.DecodePayload(resp, ans); err != nil {
 		return err
 	}
-	var sources []string
+	var sources, allPeers []string
 	for _, e := range ans.Entries {
-		if !e.Online || e.Peer == nil {
+		if !e.Online || e.Peer == nil || e.Peer.IpFixo == "" {
 			continue
 		}
+		allPeers = append(allPeers, e.Peer.IpFixo)
 		for _, h := range e.Assets {
 			if h == hash {
 				sources = append(sources, e.Peer.IpFixo)
@@ -1417,7 +1422,13 @@ func assetGetVia(hash, via, me string, port int) error {
 		}
 	}
 	if len(sources) == 0 {
-		return fmt.Errorf("nenhum peer online anunciou o asset %s", hash[:12])
+		// fallback: nenhum provider anunciado — varre todos os peers;
+		// quem tiver o asset no store responde (serveAsset é sob demanda)
+		sources = allPeers
+		if len(sources) == 0 {
+			return fmt.Errorf("nenhum peer online no diretório de %s", via)
+		}
+		fmt.Fprintf(os.Stderr, "nenhum provider anunciado — varrendo %d peers...\n", len(sources))
 	}
 	// afinidade: contatos locais primeiro (quem você conhece tende a
 	// ter conteúdo em comum e link mais estável)
@@ -1433,8 +1444,23 @@ func assetGetVia(hash, via, me string, port int) error {
 		}
 	}
 	var lastErr error
+	tried := map[string]bool{}
 	for _, src := range sources {
+		tried[src] = true
 		fmt.Fprintf(os.Stderr, "tentando fonte %s...\n", src)
+		if err := assetGet(hash, src, me, port); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
+	}
+	// fallback: providers anunciaram mas falharam — tenta os demais
+	// peers do diretório (asset pode existir sem offer propagado)
+	for _, src := range allPeers {
+		if tried[src] {
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "fallback: tentando %s...\n", src)
 		if err := assetGet(hash, src, me, port); err == nil {
 			return nil
 		} else {
@@ -1869,6 +1895,61 @@ func cmdHistory(args []string) error {
 		fmt.Printf("%s %s %s: %s\n",
 			time.UnixMilli(m.Ts).Format("2006-01-02 15:04:05"),
 			map[string]string{"in": "<-", "out": "->"}[m.Dir], other, m.Texto)
+	}
+	return nil
+}
+
+// cmdFirewall aplica regras de firewall para o nó (primeiro boot do
+// .stahcpkg). Sem -apply apenas diagnostica. Requer root p/ aplicar.
+//
+//	stahc firewall -wg 51820 -mesh 7777 [-apply]
+func cmdFirewall(args []string) error {
+	fs := flag.NewFlagSet("firewall", flag.ExitOnError)
+	wgPort := fs.Int("wg", 51820, "porta UDP do WireGuard")
+	meshPort := fs.Int("mesh", 7777, "porta TCP da malha (dentro do túnel)")
+	redeemPort := fs.Int("redeem", 0, "porta TCP do resgate (0 = já sorteada, informe a efetiva)")
+	apply := fs.Bool("apply", false, "aplica as regras (sem = só diagnostica)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	ufw, err := exec.LookPath("ufw")
+	if err != nil {
+		fmt.Println("ufw não instalado — provavelmente iptables/nftables direto ou sem firewall")
+		return nil
+	}
+	out, _ := exec.Command(ufw, "status").Output()
+	active := strings.Contains(string(out), "Status: active")
+	fmt.Printf("ufw: %s\n", strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0]))
+	if !active {
+		fmt.Println("ufw inativo — se houver outro firewall, libere manualmente:")
+	}
+	type rule struct {
+		port  int
+		proto string
+		what  string
+	}
+	rules := []rule{{*wgPort, "udp", "WireGuard (handshakes)"}}
+	if *meshPort > 0 {
+		rules = append(rules, rule{*meshPort, "tcp", "malha (chat/presença)"})
+	}
+	if *redeemPort > 0 {
+		rules = append(rules, rule{*redeemPort, "tcp", "resgate de convites"})
+	}
+	for _, r := range rules {
+		line := fmt.Sprintf("%d/%s  (%s)", r.port, r.proto, r.what)
+		if !*apply {
+			fmt.Printf("  precisaria liberar: %s\n", line)
+			continue
+		}
+		cmd := exec.Command(ufw, "allow", fmt.Sprintf("%d/%s", r.port, r.proto))
+		if o, err := cmd.CombinedOutput(); err != nil {
+			fmt.Printf("  FALHOU %s: %v %s\n", line, err, strings.TrimSpace(string(o)))
+		} else {
+			fmt.Printf("  liberado: %s\n", line)
+		}
+	}
+	if *apply {
+		fmt.Println("pronto — tráfego P2P liberado; tráfego do túnel (fd00:57ac::/64) não passa pelo ufw")
 	}
 	return nil
 }

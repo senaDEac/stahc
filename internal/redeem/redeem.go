@@ -43,6 +43,7 @@ type Bootstrap struct {
 	// emite na hora; 0/1 no máximo 1 feed por (alvo,motivo)/15min.
 	OnObserve func(f *pb.HoneypotFeed)
 	SelfIP    string
+	Prefix    string // prefixo IPv6 dos ip_fixo (default fd00:57ac::)
 
 	obsAgg map[string]*obsAgg // chave "alvo|motivo" → agregador
 	obsMu  sync.Mutex         // separado de mu: observe roda com e sem lock
@@ -249,6 +250,15 @@ func (b *Bootstrap) handle(c net.Conn) {
 	}
 }
 
+// ipOf monta um ip_fixo a partir do prefixo configurado.
+func (b *Bootstrap) ipOf(sufixo string) string {
+	p := b.Prefix
+	if p == "" {
+		p = "fd00:57ac::"
+	}
+	return p + sufixo
+}
+
 // observe registra um evento de abuso e, se a agregação permitir,
 // emite HoneypotFeed via OnObserve (docs/protocolo.md §4.2).
 // nível ≥2 emite imediatamente; 0/1 no máximo 1 feed por
@@ -300,12 +310,12 @@ func (b *Bootstrap) observe(nivel pb.HoneypotNivel, motivo string, req *pb.Redee
 // hot-add, então o túnel WG nunca estabelece.
 func (b *Bootstrap) honeypotResponse(req *pb.RedeemRequest) *pb.RedeemResponse {
 	sum := sha256.Sum256([]byte(req.IdConvite))
-	fakeIP := fmt.Sprintf("fd00:57ac::f%03x", sum[0])
+	fakeIP := b.ipOf(fmt.Sprintf("f%03x", sum[0]))
 	peers := append([]*pb.PeerInfo(nil), b.members...)
 	return &pb.RedeemResponse{
 		IpFixo:          fakeIP,
 		ConfigWireguard: []byte("poc"),
-		PeersIniciais:   []string{"fd00:57ac::1"},
+		PeersIniciais:   []string{b.ipOf("1")},
 		Peers:           peers,
 	}
 }
@@ -365,7 +375,7 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest, alvo string) (*pb.RedeemResp
 		b.fingerprints[req.IdConvite] = req.HwFingerprint
 	}
 
-	ip := fmt.Sprintf("fd00:57ac::%x", b.nextIP)
+	ip := b.ipOf(fmt.Sprintf("%x", b.nextIP))
 	b.nextIP++
 
 	peers := append([]*pb.PeerInfo(nil), b.members...)
@@ -387,7 +397,7 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest, alvo string) (*pb.RedeemResp
 	return &pb.RedeemResponse{
 		IpFixo:          ip,
 		ConfigWireguard: []byte("poc"),
-		PeersIniciais:   []string{"fd00:57ac::1"},
+		PeersIniciais:   []string{b.ipOf("1")},
 		Peers:           peers,
 	}, joined
 }

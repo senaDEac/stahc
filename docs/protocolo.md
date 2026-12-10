@@ -251,7 +251,8 @@ Criptografia em trânsito: malha TCP dentro do túnel WG; resgate Noise XX (`:po
 ### Pendências restantes
 
 - Afinidade de assets por conteúdo trocado (parcial: contatos primeiro no `-get`).
-- `HONEYPOT_FEED`: **implementado** (§4.2) — `OnObserve` no bootstrap, agregação 15min, gossip assinado, `honeypot_feed.jsonl`. Verificado E2E (convite_reuso/fp_bloqueado propagados seed→join).
-- DHT fallback para assets; multi-device formal (backup/restore já cobre identidade).
-- Empacotador `.stahcpkg`: liberar `stahc*` no firewall no primeiro boot.
-- Testes E2E automatizados (hoje manuais).
+- `HONEYPOT_FEED`: **implementado** (§4.2) — `OnObserve` no bootstrap, agregação 15min, gossip assinado, `honeypot_feed.jsonl`. Verificado E2E.
+- DHT formal para assets: **dispensado por ora** — `ASSET_OFFER` já é flooding epidemic com dedup (cada nó repropaga 1× por peer), `DIRECTORY_QUERY` resolve lookup sob demanda e `asset -get -via` tem fallback que varre todos os peers. Kademlia só faria sentido com malha de centenas de nós; o custo (eclipse/envenenamento de k-buckets) não se paga na escala atual.
+- Multi-device nativo: **parcial** — `backup`/`restore` migra identidade+estado entre máquinas, mas não suporta a mesma identidade online em 2 dispositivos (ip_fixo é único por membro; suportar exigiria lista de dispositivos por membro no protocolo — feature grande, adiada).
+- Empacotador `.stahcpkg`: LEIAME instrui firewall; `stahc firewall -wg P -mesh P [-apply]` aplica regras ufw.
+- Testes E2E: `test/e2e.sh` (sudo) sobe seed+join em prefixo `fd00:57ae::` e valida túnel, chat assinado e asset P2P — `E2E PASS`.
