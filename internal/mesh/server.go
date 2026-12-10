@@ -236,6 +236,20 @@ func (s *Server) handleConn(c *protocol.Conn) {
 					fmt.Fprintf(os.Stderr, "\n[%s digitando...]\n", t.De)
 				}
 			}
+		case pb.MessageType_MSG_GROUP:
+			g := &pb.GroupMessage{}
+			if err := protocol.DecodePayload(env, g); err == nil && g.Grupo != "" {
+				if g.De != "" && s.blocked(g.De) {
+					continue
+				}
+				if s.seen(env.MsgId) {
+					continue // já visto neste gossip — evita tempestade
+				}
+				s.touch(g.De)
+				s.logHistory("in", &pb.ChatMessage{De: g.De, Para: "grupo:" + g.Grupo, Texto: g.Texto, Ts: g.Ts}, env.MsgId)
+				fmt.Fprintf(os.Stderr, "[%s][%s] %s\n", g.Grupo, g.De, g.Texto)
+				s.gossipGroup(g, env.MsgId)
+			}
 		case pb.MessageType_MSG_1TO1:
 			m := &pb.ChatMessage{}
 			if err := protocol.DecodePayload(env, m); err == nil {
@@ -863,6 +877,46 @@ func (s *Server) SendChatTo(para, texto string) error {
 	}
 	s.enqueue(para, env)
 	return nil
+}
+
+// SendGroupTo publica uma mensagem de grupo para todos os peers
+// online — cada um repropaga com TTL decrescente (gossip).
+func (s *Server) SendGroupTo(grupo, texto string) error {
+	g := &pb.GroupMessage{
+		Grupo: grupo, De: s.myIP, Texto: texto,
+		Ts: time.Now().Unix(), Ttl: 4,
+	}
+	env, err := protocol.NewEnvelope(pb.MessageType_MSG_GROUP, 1, g, protocol.NewMsgID())
+	if err != nil {
+		return err
+	}
+	s.logHistory("out", &pb.ChatMessage{De: s.myIP, Para: "grupo:" + grupo, Texto: texto, Ts: g.Ts * 1000}, env.MsgId)
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP {
+			continue
+		}
+		go s.deliver(env, p.IpFixo)
+	}
+	return nil
+}
+
+// gossipGroup repropaga uma GroupMessage recebida aos demais peers,
+// decrementando o TTL. Para quando ttl zera.
+func (s *Server) gossipGroup(g *pb.GroupMessage, msgID string) {
+	if g.Ttl <= 1 {
+		return
+	}
+	g.Ttl--
+	env, err := protocol.NewEnvelope(pb.MessageType_MSG_GROUP, 1, g, msgID)
+	if err != nil {
+		return
+	}
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP || p.IpFixo == g.De {
+			continue
+		}
+		go s.deliver(env, p.IpFixo)
+	}
 }
 
 // deliver tenta enviar um envelope a um peer. Em caso de MSG_1TO1

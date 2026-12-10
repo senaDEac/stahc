@@ -106,6 +106,16 @@ message PeerEntry {
   repeated string assets = 4; // hashes sha256 que o peer anunciou ter
 }
 
+// Chat de grupo — payload de MSG_GROUP. Gossip com TTL: cada membro
+// repassa aos seus peers decrementando ttl até 0 (docs §5).
+message GroupMessage {
+  string grupo = 1;      // nome/canal do grupo
+  string de = 2;         // ip_fixo do remetente original
+  string texto = 3;
+  int64 ts = 4;
+  uint32 ttl = 5;        // saltos restantes
+}
+
 // Chat 1:1 — payload de MSG_1TO1.
 message ChatMessage {
   string de = 1;        // IP fixo fd00:57ac::X do remetente
