@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -52,6 +53,13 @@ comandos:
   roster    consulta membros+presença de um peer da malha
   block     bloqueia/desbloqueia ip_fixo (blocklist local)
   asset     assets P2P content-addressed (import/list/get)
+  contact   gerencia contatos locais (-add ip [-name n] / -del / -list)
+  group     gerencia grupos locais (-join / -leave / -list)
+  history   histórico local de mensagens (-with ip -n N)
+  status    saúde local do nó (estado em disco, totais)
+  version   versão do binário
+  release   builda release versionado e registra como asset
+  releasekey gera chave de assinatura de updates (Ed25519)
 
 flags do invite:
   -endpoints  lista IP:porta de bootstrap separada por vírgula
@@ -110,6 +118,10 @@ func main() {
 		err = cmdReleaseKey(os.Args[2:])
 	case "contact":
 		err = cmdContact(os.Args[2:])
+	case "status":
+		err = cmdStatus(os.Args[2:])
+	case "group":
+		err = cmdGroup(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -387,6 +399,9 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 		if cl, err := blocks.Open(contactPath()); err == nil {
 			srv.SetContacts(cl)
 		}
+		if gl, err := blocks.Open(groupPath()); err == nil {
+			srv.SetGroups(gl)
+		}
 	}
 	applyUpdateEnv(srv)
 	go srv.RunHeartbeat(presence)
@@ -522,6 +537,9 @@ func cmdSeed(args []string) error {
 			srv.SetStoreDir(filepath.Dir(mustBlockPath()))
 			if cl, err := blocks.Open(contactPath()); err == nil {
 				srv.SetContacts(cl)
+			}
+			if gl, err := blocks.Open(groupPath()); err == nil {
+				srv.SetGroups(gl)
 			}
 		}
 		applyUpdateEnv(srv)
@@ -1386,6 +1404,19 @@ func assetGetVia(hash, via, me string, port int) error {
 	if len(sources) == 0 {
 		return fmt.Errorf("nenhum peer online anunciou o asset %s", hash[:12])
 	}
+	// afinidade: contatos locais primeiro (quem você conhece tende a
+	// ter conteúdo em comum e link mais estável)
+	if cp := contactPath(); cp != "" {
+		if cl, err := blocks.Open(cp); err == nil {
+			contato := map[string]bool{}
+			for _, e := range cl.All() {
+				contato[contactIP(e)] = true
+			}
+			sort.SliceStable(sources, func(i, j int) bool {
+				return contato[sources[i]] && !contato[sources[j]]
+			})
+		}
+	}
 	var lastErr error
 	for _, src := range sources {
 		fmt.Fprintf(os.Stderr, "tentando fonte %s...\n", src)
@@ -1484,6 +1515,13 @@ func applyUpdateEnv(srv *mesh.Server) {
 	}
 }
 
+func groupPath() string {
+	if p := mustBlockPath(); p != "" {
+		return filepath.Join(filepath.Dir(p), "groups.json")
+	}
+	return ""
+}
+
 func contactPath() string {
 	if p := mustBlockPath(); p != "" {
 		return filepath.Join(filepath.Dir(p), "contacts.json")
@@ -1551,6 +1589,84 @@ func cmdContact(args []string) error {
 			} else {
 				fmt.Println(e)
 			}
+		}
+	}
+	return nil
+}
+
+// cmdStatus mostra a saúde local do nó: versão, estado em disco,
+// fila pendente e totais — sem precisar de interface com o processo.
+//
+//	stahc status
+func cmdStatus(args []string) error {
+	fs := flag.NewFlagSet("status", flag.ExitOnError)
+	fs.Parse(args)
+	fmt.Printf("versão: %s\n", version.Version)
+	p := mustBlockPath()
+	if p == "" {
+		return fmt.Errorf("home indisponível")
+	}
+	dir := filepath.Dir(p)
+	show := func(name string) {
+		fi, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			fmt.Printf("%-14s ausente\n", name)
+			return
+		}
+		fmt.Printf("%-14s %d bytes (mod %s)\n", name, fi.Size(),
+			fi.ModTime().Format("2006-01-02 15:04"))
+	}
+	for _, f := range []string{"blocks.json", "contacts.json", "outbox.json",
+		"history.jsonl", "assets"} {
+		show(f)
+	}
+	// tamanho do histórico em linhas (aproximação de uso)
+	if raw, err := os.ReadFile(filepath.Join(dir, "history.jsonl")); err == nil {
+		n := 0
+		for _, b := range raw {
+			if b == '\n' {
+				n++
+			}
+		}
+		fmt.Printf("%-14s %d mensagens\n", "histórico", n)
+	}
+	return nil
+}
+
+// cmdGroup gerencia os grupos locais do usuário (groups.json) —
+// membership local: define em quais canais o cliente participa.
+// Não é ACL criptográfico; o gossip de MSG_GROUP continua aberto.
+//
+//	stahc group -join geral | -leave geral | -list
+func cmdGroup(args []string) error {
+	fs := flag.NewFlagSet("group", flag.ExitOnError)
+	join := fs.String("join", "", "entra no grupo")
+	leave := fs.String("leave", "", "sai do grupo")
+	fs.Bool("list", false, "lista grupos (padrão)")
+	fs.Parse(args)
+	p := mustBlockPath()
+	if p == "" {
+		return fmt.Errorf("home indisponível")
+	}
+	path := groupPath()
+	l, err := blocks.Open(path)
+	if err != nil {
+		return err
+	}
+	switch {
+	case *join != "":
+		if err := l.Add(*join); err != nil {
+			return err
+		}
+		fmt.Printf("entrou no grupo: %s\n", *join)
+	case *leave != "":
+		if err := l.Remove(*leave); err != nil {
+			return err
+		}
+		fmt.Printf("saiu do grupo: %s\n", *leave)
+	default:
+		for _, g := range l.All() {
+			fmt.Println(g)
 		}
 	}
 	return nil
@@ -1649,6 +1765,7 @@ func cmdHistory(args []string) error {
 		}
 		out = append(out, m)
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Ts < out[j].Ts })
 	if len(out) > *n {
 		out = out[len(out)-*n:]
 	}

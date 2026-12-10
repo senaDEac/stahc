@@ -186,10 +186,32 @@ Todo membro com malha ativa envia `PRESENCE` a cada **15s** (flag `-presence`; `
 
 ## 5. Pendências a detalhar
 
-- Formato exato dos payloads protobuf por `tipo` (próxima iteração deste doc).
-- Mensagens offline: ~~ordenação~~ por `ts` no receptor; ~~idempotência~~ por `Envelope.msg_id` (janela 8192); store-and-forward no remetente (`outbox.json`), flush na transição online.
-- ~~Presença~~ — definido em §4.1; ~~"digitando..."~~ implementado (`TYPING`, throttle 3s).
-- ~~Gossip de updates~~ — `UPDATE_PROPAGATE` com `ttl` (TTL 4), dedup por `msg_id`, rebroadcast a cada 40 heartbeats; `asset_hash` dispara auto-download via asset gossip; ~~`UPDATE_RELEASE`~~ implementado: `assinatura`/`release_pub` Ed25519 sobre `versao|asset_hash|ts`, verificação fail-closed quando `STAHC_RELEASE_PUB`/`release.key` configurados (`stahc releasekey`).
-- ~~Assets content-addressed~~ — `ASSET_OFFER`/`ASSET_REQUEST`/`ASSET_DATA` (32KiB chunks), diretório com providers, `-get` multi-fonte sequencial; download com retentativa (4×) e resume por offset contíguo; afinidade por conteúdo ainda pendente.
-- `MSG_GROUP`: canal aberto por nome, gossip com TTL 4 — ~~falta membership/ACL~~.
-- `HONEYPOT_FEED`: reservado, sem spec ainda.
+### Payloads por tipo (implementado)
+
+| Tipo | Payload | Trânsito |
+|------|---------|----------|
+| `PEER_EXCHANGE` | `PeerInfo{wg_pubkey, endpoint, ip_fixo, id_pubkey}` | TCP mesh :7777 |
+| `PRESENCE` | `Presence{ip_fixo, online, peer, ts}` | heartbeat 15s |
+| `DIRECTORY_QUERY/ANSWER` | `DirectoryQuery{solicitante}` / `PeerEntry{peer, online, last_seen, assets[]}` | sob demanda (`stahc roster`) |
+| `TYPING` | `Typing{de, para, ts}` | throttle 3s |
+| `MSG_1TO1` | `ChatMessage{de, para, texto, ts}` + `Envelope.msg_id` | direto ou outbox |
+| `MSG_GROUP` | `GroupMessage{grupo, de, texto, ts, ttl}` | gossip TTL 4 |
+| `ASSET_OFFER` | `AssetOffer{hash, de}` | gossip dedup |
+| `ASSET_REQUEST/DATA` | `AssetRequest{hash, de, offset}` / `AssetData{hash, offset, chunk, fim}` | TCP, chunks 32KiB |
+| `BLOCK_NOTICE` | `BlockNotice{ip_fixo, de, emitido_em, unblock, assinatura}` | gossip + Ed25519 |
+| `UPDATE_PROPAGATE` | `UpdateNotice{versao, de, notas, asset_hash, ts, ttl, assinatura, release_pub}` | gossip TTL 4 + Ed25519 |
+
+Criptografia em trânsito: malha TCP dentro do túnel WG; resgate Noise XX (`:porta` sorteada por boot, `-redeem :0`).
+
+### Estado local (~/.config/stahc, 0600)
+
+`identity.key` (Ed25519), `release.key` (opcional), `blocks.json`, `contacts.json` (`alias|ip`), `groups.json`, `outbox.json` e `history.jsonl` — **os dois últimos cifrados AES-256-GCM** (chave = sha256 da seed Ed25519; linhas `E1:`+base64 no history).
+
+### Pendências restantes
+
+- ACL criptográfico de grupos (hoje `groups.json` é preferência local; gossip aberto).
+- Afinidade de assets por conteúdo trocado (parcial: contatos primeiro no `-get`).
+- `HONEYPOT_FEED`: reservado, sem spec.
+- DHT fallback para assets; multi-device formal (backup/restore já cobre identidade).
+- Empacotador `.stahcpkg`: liberar `stahc*` no firewall no primeiro boot.
+- Testes E2E automatizados (hoje manuais).

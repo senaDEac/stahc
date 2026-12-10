@@ -51,6 +51,7 @@ type Server struct {
 	releasePub      string                    // pubkey de release confiável ("" = aceita tudo, PoC)
 	chatHook        func(ChatEvent)           // callback p/ UI (nil = só stderr)
 	contacts        *blocks.List              // contatos locais (contacts.json)
+	groups          *blocks.List              // grupos locais (groups.json)
 	outboxLoaded    bool                      // outbox.json já carregado (após signer+dir)
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
@@ -326,12 +327,15 @@ func (s *Server) handleConn(c *protocol.Conn) {
 					continue // já visto neste gossip — evita tempestade
 				}
 				s.touch(g.De)
-				s.logHistory("in", &pb.ChatMessage{De: g.De, Para: "grupo:" + g.Grupo, Texto: g.Texto, Ts: g.Ts}, env.MsgId)
-				fmt.Fprintf(os.Stderr, "[%s][%s] %s\n", g.Grupo, g.De, g.Texto)
-				if s.chatHook != nil {
-					s.chatHook(ChatEvent{Grupo: g.Grupo, De: g.De, Texto: g.Texto})
+				member := s.memberOfGroup(g.Grupo)
+				if member {
+					s.logHistory("in", &pb.ChatMessage{De: g.De, Para: "grupo:" + g.Grupo, Texto: g.Texto, Ts: g.Ts}, env.MsgId)
+					fmt.Fprintf(os.Stderr, "[%s][%s] %s\n", g.Grupo, g.De, g.Texto)
+					if s.chatHook != nil {
+						s.chatHook(ChatEvent{Grupo: g.Grupo, De: g.De, Texto: g.Texto})
+					}
 				}
-				s.gossipGroup(g, env.MsgId)
+				s.gossipGroup(g, env.MsgId) // propaga mesmo sem exibir
 			}
 		case pb.MessageType_MSG_1TO1:
 			m := &pb.ChatMessage{}
@@ -1149,6 +1153,28 @@ func (s *Server) AddContact(ip string) {
 	if s.contacts != nil {
 		_ = s.contacts.Add(ip)
 	}
+}
+
+// SetGroups registra a lista de grupos locais do usuário.
+// Lista vazia/ausente = participa de todos (default aberto).
+func (s *Server) SetGroups(l *blocks.List) { s.groups = l }
+
+// memberOfGroup reporta se o grupo está na lista local.
+// Sem lista configurada, tudo é "membro" (comportamento legado).
+func (s *Server) memberOfGroup(grupo string) bool {
+	if s.groups == nil {
+		return true
+	}
+	all := s.groups.All()
+	if len(all) == 0 {
+		return true
+	}
+	for _, g := range all {
+		if g == grupo {
+			return true
+		}
+	}
+	return false
 }
 
 // SetReleaseSigner registra a chave de release local: os notices
