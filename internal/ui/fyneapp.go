@@ -149,8 +149,8 @@ func RunChat(srv *mesh.Server, myIP string) {
 	}()
 
 	entry := widget.NewMultiLineEntry()
-	entry.SetMinRows(4)
-	entry.Wrapping = widget.TextWrapWord
+	entry.SetMinRowsVisible(4)
+	entry.Wrapping = fyne.TextWrapWord
 	entry.SetPlaceHolder("mensagem — /g <grupo> <texto> para grupo")
 	send := func() {
 		text := strings.TrimSpace(entry.Text)
