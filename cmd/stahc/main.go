@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -103,6 +104,8 @@ func main() {
 		err = cmdHistory(os.Args[2:])
 	case "version":
 		fmt.Println(version.Version)
+	case "release":
+		err = cmdRelease(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -377,6 +380,7 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 		srv.SetBlocks(bl)
 		srv.SetStoreDir(filepath.Dir(mustBlockPath()))
 	}
+	applyUpdateEnv(srv)
 	go srv.RunHeartbeat(presence)
 	go func() {
 		time.Sleep(2 * time.Second) // deixa a malha estabilizar
@@ -503,6 +507,7 @@ func cmdSeed(args []string) error {
 			srv.SetBlocks(bl)
 			srv.SetStoreDir(filepath.Dir(mustBlockPath()))
 		}
+		applyUpdateEnv(srv)
 		if pub, err := node.PublicKey(); err == nil {
 			srv.SetSelf(&pb.PeerInfo{WgPubkey: pub, IpFixo: myIP})
 		} else {
@@ -1369,6 +1374,49 @@ func assetGetVia(hash, via, me string, port int) error {
 		}
 	}
 	return lastErr
+}
+
+// cmdRelease builda o binário com a versão informada, importa no
+// store de assets e imprime o hash para popular STAHC_UPDATE_HASH.
+//
+//	stahc release -version 0.2.0 [-notes "..."]
+func cmdRelease(args []string) error {
+	fs := flag.NewFlagSet("release", flag.ExitOnError)
+	versao := fs.String("version", "", "versão semver do release (obrigatório)")
+	notas := fs.String("notes", "", "notas do release")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *versao == "" {
+		return fmt.Errorf("informe -version x.y.z")
+	}
+	out := filepath.Join(os.TempDir(), "stahc-"+*versao)
+	cmd := exec.Command("go", "build",
+		"-ldflags", "-X stahc/internal/version.Version="+*versao,
+		"-o", out, "./cmd/stahc")
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("build: %w", err)
+	}
+	hash, size, err := asset.Import(out)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("release %s publicado como asset\n", *versao)
+	fmt.Printf("  hash: %s (%d bytes)\n", hash, size)
+	fmt.Printf("  binário: %s\n", out)
+	fmt.Printf("  para anunciar nos nós:\n")
+	fmt.Printf("    STAHC_UPDATE_HASH=%s STAHC_UPDATE_NOTAS=%q stahc join|wg|seed ...\n",
+		hash, *notas)
+	return nil
+}
+
+// applyUpdateEnv lê STAHC_UPDATE_HASH/STAHC_UPDATE_NOTAS do ambiente
+// e configura o anúncio UPDATE_PROPAGATE do servidor.
+func applyUpdateEnv(srv *mesh.Server) {
+	if h := os.Getenv("STAHC_UPDATE_HASH"); h != "" {
+		srv.SetUpdateInfo(h, os.Getenv("STAHC_UPDATE_NOTAS"))
+	}
 }
 
 func mustBlockPath() string {

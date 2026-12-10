@@ -45,6 +45,8 @@ type Server struct {
 	seenMsgs        map[string]bool           // msg_ids já entregues (dedup)
 	presenceTimeout time.Duration             // janela de online (3× heartbeat)
 	storeDir        string                    // ~/.config/stahc — outbox.json + history.jsonl
+	updateAssetHash string                    // sha256 do pacote de update (asset gossip)
+	updateNotas     string                    // notas da versão anunciada
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -1007,12 +1009,21 @@ func FetchAsset(hash, from, me string, port int) (int, error) {
 	}
 }
 
+// SetUpdateInfo configura o asset_hash/notas que BroadcastUpdates
+// anuncia — o pacote de update deve estar no store de assets local
+// para os peers conseguirem baixá-lo via asset gossip.
+func (s *Server) SetUpdateInfo(assetHash, notas string) {
+	s.updateAssetHash = assetHash
+	s.updateNotas = notas
+}
+
 // BroadcastUpdates anuncia nossa versão aos peers (UPDATE_PROPAGATE
 // com TTL — cada receptor repropaga).
 func (s *Server) BroadcastUpdates() {
 	u := &pb.UpdateNotice{
 		Versao: version.Version, De: s.myIP,
-		Notas: "build local", Ts: time.Now().Unix(), Ttl: 4,
+		Notas: s.updateNotas, AssetHash: s.updateAssetHash,
+		Ts: time.Now().Unix(), Ttl: 4,
 	}
 	env, err := protocol.NewEnvelope(pb.MessageType_UPDATE_PROPAGATE, 1, u, protocol.NewMsgID())
 	if err != nil {

@@ -187,7 +187,9 @@ Todo membro com malha ativa envia `PRESENCE` a cada **15s** (flag `-presence`; `
 ## 5. Pendências a detalhar
 
 - Formato exato dos payloads protobuf por `tipo` (próxima iteração deste doc).
-- Mensagens offline: ordenação, idempotência, `msg_id`/`seq` por conversa.
-- ~~Modelo de presença~~ — definido em §4.1; falta semântica de "digitando..." e estados além de online/offline.
-- Gossip de updates: campos `saltos_restantes`, `prioridade`, dedup.
-- Assets content-addressed: anúncio `ASSET_OFFER`, pedido `ASSET_REQUEST`, blocos `ASSET_DATA`.
+- Mensagens offline: ~~ordenação~~ por `ts` no receptor; ~~idempotência~~ por `Envelope.msg_id` (janela 8192); store-and-forward no remetente (`outbox.json`), flush na transição online.
+- ~~Presença~~ — definido em §4.1; ~~"digitando..."~~ implementado (`TYPING`, throttle 3s).
+- ~~Gossip de updates~~ — `UPDATE_PROPAGATE` com `ttl` (TTL 4), dedup por `msg_id`, rebroadcast a cada 40 heartbeats; `asset_hash` dispara auto-download via asset gossip; `UPDATE_RELEASE` reservado p/ releases assinados.
+- ~~Assets content-addressed~~ — `ASSET_OFFER`/`ASSET_REQUEST`/`ASSET_DATA` (32KiB chunks), diretório com providers, `-get` multi-fonte sequencial.
+- `MSG_GROUP`: canal aberto por nome, gossip com TTL 4 — ~~falta membership/ACL~~.
+- `HONEYPOT_FEED`: reservado, sem spec ainda.
