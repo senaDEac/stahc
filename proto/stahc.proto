@@ -151,4 +151,5 @@ message BlockNotice {
   string assinatura = 5;        // chave de release/identidade do emissor
   string ip_fixo = 6;           // ip_fixo bloqueado (nível malha)
   string de = 7;                // ip_fixo do emissor do aviso
+  bool unblock = 8;             // true = revogação de bloqueio
 }

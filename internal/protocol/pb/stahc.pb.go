@@ -1134,6 +1134,7 @@ type BlockNotice struct {
 	Assinatura    string                 `protobuf:"bytes,5,opt,name=assinatura,proto3" json:"assinatura,omitempty"`       // chave de release/identidade do emissor
 	IpFixo        string                 `protobuf:"bytes,6,opt,name=ip_fixo,json=ipFixo,proto3" json:"ip_fixo,omitempty"` // ip_fixo bloqueado (nível malha)
 	De            string                 `protobuf:"bytes,7,opt,name=de,proto3" json:"de,omitempty"`                       // ip_fixo do emissor do aviso
+	Unblock       bool                   `protobuf:"varint,8,opt,name=unblock,proto3" json:"unblock,omitempty"`            // true = revogação de bloqueio
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1215,6 +1216,13 @@ func (x *BlockNotice) GetDe() string {
 		return x.De
 	}
 	return ""
+}
+
+func (x *BlockNotice) GetUnblock() bool {
+	if x != nil {
+		return x.Unblock
+	}
+	return false
 }
 
 var File_proto_stahc_proto protoreflect.FileDescriptor
@@ -1307,7 +1315,7 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\x06Typing\x12\x0e\n" +
 	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
 	"\x04para\x18\x02 \x01(\tR\x04para\x12\x0e\n" +
-	"\x02ts\x18\x03 \x01(\x03R\x02ts\"\xc5\x01\n" +
+	"\x02ts\x18\x03 \x01(\x03R\x02ts\"\xdf\x01\n" +
 	"\vBlockNotice\x12\x1d\n" +
 	"\n" +
 	"id_convite\x18\x01 \x01(\tR\tidConvite\x12\x17\n" +
@@ -1319,7 +1327,8 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"assinatura\x18\x05 \x01(\tR\n" +
 	"assinatura\x12\x17\n" +
 	"\aip_fixo\x18\x06 \x01(\tR\x06ipFixo\x12\x0e\n" +
-	"\x02de\x18\a \x01(\tR\x02de*\xae\x02\n" +
+	"\x02de\x18\a \x01(\tR\x02de\x12\x18\n" +
+	"\aunblock\x18\b \x01(\bR\aunblock*\xae\x02\n" +
 	"\vMessageType\x12\x0f\n" +
 	"\vMSG_UNKNOWN\x10\x00\x12\n" +
 	"\n" +

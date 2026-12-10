@@ -35,7 +35,7 @@ type Server struct {
 	assets      map[string]*assetRx        // assets sendo recebidos por hash
 	providers   map[string]map[string]bool // hash -> ip_fixo que anunciaram ter
 	blocks      *blocks.List               // blocklist local de ip_fixo
-	knownBlocks map[string]bool            // ips já anunciados via BLOCK_NOTICE
+	knownBlocks map[string]bool            // snapshot da blocklist no último sync (block/unblock)
 	signer      *crypto.Identity           // identidade Ed25519 (assina BLOCK_NOTICE)
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
@@ -596,7 +596,8 @@ func SendAssetOffer(o *pb.AssetOffer, peerIP string, port int) error {
 }
 
 // broadcastNewBlocks emite BLOCK_NOTICE para ips adicionados à
-// blocklist local desde a última verificação (gossip de bloqueio).
+// blocklist local e unblock para ips removidos desde a última
+// verificação (gossip de bloqueio bidirecional).
 func (s *Server) broadcastNewBlocks() {
 	if s.blocks == nil {
 		return
@@ -606,21 +607,21 @@ func (s *Server) broadcastNewBlocks() {
 		cur[ip] = true
 	}
 	s.mu.Lock()
-	var fresh []string
+	var added, removed []string
 	for ip := range cur {
-		if !s.knownBlocks[ip] {
-			fresh = append(fresh, ip)
+		if s.knownBlocks == nil || !s.knownBlocks[ip] {
+			added = append(added, ip)
 		}
 	}
-	if s.knownBlocks == nil {
-		s.knownBlocks = map[string]bool{}
+	for ip := range s.knownBlocks {
+		if !cur[ip] {
+			removed = append(removed, ip)
+		}
 	}
-	for ip := range cur {
-		s.knownBlocks[ip] = true
-	}
+	s.knownBlocks = cur
 	s.mu.Unlock()
-	for _, ip := range fresh {
-		n := &pb.BlockNotice{IpFixo: ip, De: s.myIP, EmitidoEm: time.Now().Unix()}
+	emit := func(ip string, unblock bool) {
+		n := &pb.BlockNotice{IpFixo: ip, De: s.myIP, EmitidoEm: time.Now().Unix(), Unblock: unblock}
 		s.signBlockNotice(n)
 		for _, p := range s.Peers() {
 			if p.IpFixo != "" {
@@ -628,11 +629,17 @@ func (s *Server) broadcastNewBlocks() {
 			}
 		}
 	}
+	for _, ip := range added {
+		emit(ip, false)
+	}
+	for _, ip := range removed {
+		emit(ip, true)
+	}
 }
 
 // blockPayload é o texto canônico assinado num BLOCK_NOTICE.
 func blockPayload(bn *pb.BlockNotice) []byte {
-	return []byte(fmt.Sprintf("%s|%s|%d", bn.IpFixo, bn.De, bn.EmitidoEm))
+	return []byte(fmt.Sprintf("%s|%s|%d|%t", bn.IpFixo, bn.De, bn.EmitidoEm, bn.Unblock))
 }
 
 // signBlockNotice assina o aviso com a identidade Ed25519 local.
@@ -676,6 +683,10 @@ func (s *Server) addBlockNotice(bn *pb.BlockNotice) {
 		fmt.Fprintf(os.Stderr, "block notice de %s ignorado: assinatura inválida\n", bn.De)
 		return
 	}
+	if bn.Unblock {
+		s.addUnblockNotice(bn)
+		return
+	}
 	if s.blocks.Contains(bn.IpFixo) {
 		return // já bloqueado — não repropaga (evita tempestade)
 	}
@@ -690,6 +701,26 @@ func (s *Server) addBlockNotice(bn *pb.BlockNotice) {
 	s.mu.Unlock()
 	fmt.Fprintf(os.Stderr, "block: %s (aviso de %s)\n", bn.IpFixo, bn.De)
 	s.setOnline(bn.IpFixo, false)
+	for _, p := range s.Peers() {
+		if p.IpFixo != "" && p.IpFixo != bn.De {
+			go SendBlockNotice(bn, p.IpFixo, s.port)
+		}
+	}
+}
+
+// addUnblockNotice aplica um BLOCK_NOTICE de revogação: remove o ip
+// da blocklist local e propaga aos demais peers.
+func (s *Server) addUnblockNotice(bn *pb.BlockNotice) {
+	if !s.blocks.Contains(bn.IpFixo) {
+		return // nada a revogar — não repropaga
+	}
+	if err := s.blocks.Remove(bn.IpFixo); err != nil {
+		return
+	}
+	s.mu.Lock()
+	delete(s.knownBlocks, bn.IpFixo)
+	s.mu.Unlock()
+	fmt.Fprintf(os.Stderr, "unblock: %s (aviso de %s)\n", bn.IpFixo, bn.De)
 	for _, p := range s.Peers() {
 		if p.IpFixo != "" && p.IpFixo != bn.De {
 			go SendBlockNotice(bn, p.IpFixo, s.port)
