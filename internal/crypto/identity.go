@@ -3,8 +3,11 @@
 package crypto
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
@@ -132,4 +135,50 @@ func Verify(pubB64 string, msg, sig []byte) error {
 		return errors.New("assinatura inválida")
 	}
 	return nil
+}
+
+// StoreKey deriva uma chave AES-256 de 32 bytes da semente Ed25519 —
+// usada para cifrar dados locais em repouso (outbox, histórico).
+func (id *Identity) StoreKey() [32]byte {
+	return sha256.Sum256(id.priv.Seed())
+}
+
+// storeMagic prefixa blobs cifrados em repouso.
+var storeMagic = []byte("STAHCENC1")
+
+// EncryptStore cifra plain com AES-256-GCM. Formato: magic|nonce|ct.
+func EncryptStore(key [32]byte, plain []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key[:])
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	out := make([]byte, 0, len(storeMagic)+len(nonce)+len(plain)+gcm.Overhead())
+	out = append(out, storeMagic...)
+	out = append(out, nonce...)
+	return gcm.Seal(out, nonce, plain, nil), nil
+}
+
+// DecryptStore reverte EncryptStore. Retorna erro se não for blob cifrado.
+func DecryptStore(key [32]byte, blob []byte) ([]byte, error) {
+	if len(blob) < len(storeMagic)+12 || string(blob[:len(storeMagic)]) != string(storeMagic) {
+		return nil, errors.New("blob não cifrado ou corrompido")
+	}
+	block, err := aes.NewCipher(key[:])
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	nonce := blob[len(storeMagic) : len(storeMagic)+gcm.NonceSize()]
+	return gcm.Open(nil, nonce, blob[len(storeMagic)+gcm.NonceSize():], nil)
 }

@@ -1,3 +1,5 @@
+//go:build fyneui
+
 package ui
 
 import (

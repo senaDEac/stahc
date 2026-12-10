@@ -427,6 +427,7 @@ func cmdSeed(args []string) error {
 	stateFile := fs.String("state", "", "arquivo de registro persistente (JSON)")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
+	uiFlag := fs.Bool("ui", false, "abre janela de chat Fyne")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -519,6 +520,9 @@ func cmdSeed(args []string) error {
 		if bl, err := blocks.Open(mustBlockPath()); err == nil {
 			srv.SetBlocks(bl)
 			srv.SetStoreDir(filepath.Dir(mustBlockPath()))
+			if cl, err := blocks.Open(contactPath()); err == nil {
+				srv.SetContacts(cl)
+			}
 		}
 		applyUpdateEnv(srv)
 		if pub, err := node.PublicKey(); err == nil {
@@ -551,10 +555,14 @@ func cmdSeed(args []string) error {
 			}
 		}
 		fmt.Fprintf(os.Stderr, "bootstrap de resgate em %s — pubkey: %s\n",
-			*redeemAddr, b.StaticPubB64())
+			b.Addr(), b.StaticPubB64())
 		go b.Serve()
 	}
 
+	if *uiFlag && srv != nil {
+		ui.RunChat(srv, myIP) // bloqueia até a janela fechar
+		return nil
+	}
 	node.Wait()
 	return nil
 }
@@ -1611,10 +1619,26 @@ func cmdHistory(args []string) error {
 		Dir, De, Para, Texto string
 		Ts                   int64 `json:"ts"`
 	}
+	var key [32]byte
+	hasKey := false
+	if id, err := crypto.LoadOrCreate(); err == nil {
+		key, hasKey = id.StoreKey(), true
+	}
 	var out []msg
 	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
 		if line == "" {
 			continue
+		}
+		if strings.HasPrefix(line, "E1:") {
+			blob, err := base64.RawURLEncoding.DecodeString(line[3:])
+			if err != nil || !hasKey {
+				continue
+			}
+			dec, err := crypto.DecryptStore(key, blob)
+			if err != nil {
+				continue
+			}
+			line = string(dec)
 		}
 		var m msg
 		if json.Unmarshal([]byte(line), &m) != nil {

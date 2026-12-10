@@ -51,6 +51,7 @@ type Server struct {
 	releasePub      string                    // pubkey de release confiável ("" = aceita tudo, PoC)
 	chatHook        func(ChatEvent)           // callback p/ UI (nil = só stderr)
 	contacts        *blocks.List              // contatos locais (contacts.json)
+	outboxLoaded    bool                      // outbox.json já carregado (após signer+dir)
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -81,12 +82,26 @@ func NewServer(node *wg.Node, myIP string, port int, peersIniciais []*pb.PeerInf
 // carrega a outbox persistida, se houver.
 func (s *Server) SetStoreDir(dir string) {
 	s.storeDir = dir
-	if dir == "" {
+	s.loadOutbox()
+}
+
+// loadOutbox carrega a fila persistida uma única vez — precisa rodar
+// depois de SetSigner (chave de cifragem) e SetStoreDir (caminho).
+func (s *Server) loadOutbox() {
+	if s.storeDir == "" || s.outboxLoaded {
 		return
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "outbox.json"))
+	s.outboxLoaded = true
+	raw, err := os.ReadFile(filepath.Join(s.storeDir, "outbox.json"))
 	if err != nil {
 		return
+	}
+	if s.signer != nil && len(raw) >= 8 && string(raw[:8]) == "STAHCENC" {
+		dec, err := crypto.DecryptStore(s.signer.StoreKey(), raw)
+		if err != nil {
+			return // chave errada — não carrega lixo
+		}
+		raw = dec
 	}
 	var data map[string][]struct {
 		De, Para, Texto, MsgID string
@@ -129,6 +144,11 @@ func (s *Server) saveOutbox() {
 	if err != nil {
 		return
 	}
+	if s.signer != nil {
+		if enc, err := crypto.EncryptStore(s.signer.StoreKey(), raw); err == nil {
+			raw = enc
+		}
+	}
 	path := filepath.Join(s.storeDir, "outbox.json")
 	tmp := path + ".tmp"
 	if os.WriteFile(tmp, raw, 0o600) == nil {
@@ -145,13 +165,19 @@ func (s *Server) logHistory(dir string, m *pb.ChatMessage, msgID string) {
 		"dir": dir, "de": m.De, "para": m.Para,
 		"texto": m.Texto, "ts": m.Ts, "msg_id": msgID,
 	})
+	line := raw
+	if s.signer != nil {
+		if enc, err := crypto.EncryptStore(s.signer.StoreKey(), raw); err == nil {
+			line = append([]byte("E1:"), base64.RawURLEncoding.EncodeToString(enc)...)
+		}
+	}
 	f, err := os.OpenFile(filepath.Join(s.storeDir, "history.jsonl"),
 		os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
 	}
 	defer f.Close()
-	f.Write(append(raw, '\n'))
+	f.Write(append(line, '\n'))
 }
 
 // Peers retorna os peers conhecidos (cópia).
@@ -179,12 +205,39 @@ func (s *Server) Serve(ln net.Listener) error {
 	return nil
 }
 
+// gossipRateLimited reporta se o tipo de envelope é gossip propagável
+// (sujeito a rate-limit anti-spam por conexão).
+func gossipRateLimited(t pb.MessageType) bool {
+	switch t {
+	case pb.MessageType_MSG_GROUP, pb.MessageType_UPDATE_PROPAGATE,
+		pb.MessageType_ASSET_OFFER, pb.MessageType_BLOCK_NOTICE:
+		return true
+	}
+	return false
+}
+
 func (s *Server) handleConn(c *protocol.Conn) {
 	defer c.Close()
+	// token bucket por conexão: burst 120, repõe 10/s — cobre o sync
+	// inicial de assets/ofertas; limita tempestade de msg_id variado.
+	var tokens = 120.0
+	var last = time.Now()
 	for {
 		env, err := c.Recv()
 		if err != nil {
 			return
+		}
+		if gossipRateLimited(env.Tipo) {
+			now := time.Now()
+			tokens += now.Sub(last).Seconds() * 10
+			if tokens > 120 {
+				tokens = 120
+			}
+			last = now
+			if tokens < 1 {
+				continue // spam — dropa sem processar nem repropagar
+			}
+			tokens--
 		}
 		switch env.Tipo {
 		case pb.MessageType_PEER_EXCHANGE:
@@ -373,6 +426,7 @@ func (s *Server) SetSigner(id *crypto.Identity) {
 	if s.self != nil {
 		s.self.IdPubkey = id.PublicKeyB64()
 	}
+	s.loadOutbox() // seed chama SetStoreDir antes de SetSigner
 }
 
 // Online reporta se o peer está online (visto dentro do timeout).

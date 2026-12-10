@@ -29,7 +29,7 @@ type Bootstrap struct {
 	members      []*pb.PeerInfo  // malha atual (seed inicial + resgatados)
 	fingerprints map[string]*pb.HwFingerprint
 	badFP        map[string]bool // hash de fingerprint marcado como abusivo
-	nextIP       int // contador simples para PoC
+	nextIP       int             // contador simples para PoC
 
 	// OnJoin é chamado após resgate bem-sucedido com o PeerInfo do
 	// novo membro — o chamador (seed membro da malha) deve fazer
@@ -41,12 +41,12 @@ type Bootstrap struct {
 
 // state é o formato do arquivo de registro persistente.
 type state struct {
-	StaticPriv   string                        `json:"static_priv"` // DH25519 bootstrap (b64)
-	Members      []*pb.PeerInfo                `json:"members"`
-	Redeemed     []string                      `json:"redeemed"`
-	NextIP       int                           `json:"next_ip"`
-	Fingerprints map[string]*pb.HwFingerprint  `json:"fingerprints"`
-	BadFP        map[string]bool               `json:"bad_fp"`
+	StaticPriv   string                       `json:"static_priv"` // DH25519 bootstrap (b64)
+	Members      []*pb.PeerInfo               `json:"members"`
+	Redeemed     []string                     `json:"redeemed"`
+	NextIP       int                          `json:"next_ip"`
+	Fingerprints map[string]*pb.HwFingerprint `json:"fingerprints"`
+	BadFP        map[string]bool              `json:"bad_fp"`
 }
 
 // NewBootstrapStateful é como NewBootstrapKey, mas carrega/salva o
@@ -174,6 +174,14 @@ func (b *Bootstrap) Listen(addr string) error {
 	}
 	b.ln = ln
 	return nil
+}
+
+// Addr retorna o endereço real do listener (resolve ":0" → porta sorteada).
+func (b *Bootstrap) Addr() string {
+	if b.ln == nil {
+		return ""
+	}
+	return b.ln.Addr().String()
 }
 
 // Serve aceita conexões de resgate até Close.
