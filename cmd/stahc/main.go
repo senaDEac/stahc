@@ -291,6 +291,7 @@ func cmdWG(args []string) error {
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha (chat/peer-exchange); 0 desativa")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
 	consoleTo := fs.String("console", "", "ip_fixo para chat interativo no stdin (console)")
+	uiFlag := fs.Bool("ui", false, "abre janela de chat Fyne")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -343,7 +344,7 @@ func cmdWG(args []string) error {
 		if err != nil {
 			return err
 		}
-		return serveMesh(node, *addr, *meshPort, peersInfoFromCfg(peersCfg), self, signer, *presence, *consoleTo)
+		return serveMesh(node, *addr, *meshPort, peersInfoFromCfg(peersCfg), self, signer, *presence, *consoleTo, *uiFlag)
 	}
 	node.Wait()
 	return nil
@@ -365,7 +366,7 @@ func peersInfoFromCfg(cfg []struct{ pub, ep, cidr string }) []*pb.PeerInfo {
 // serveMesh sobe o listener de malha no IP do túnel e despacha envelopes.
 // self é nosso PeerInfo (heartbeat); presence é o intervalo do heartbeat
 // (<=0 desativa). addrCIDR no formato "fd00:57ac::X/128".
-func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo, self *pb.PeerInfo, signer *crypto.Identity, presence time.Duration, consoleTo string) error {
+func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo, self *pb.PeerInfo, signer *crypto.Identity, presence time.Duration, consoleTo string, uiFlag bool) error {
 	myIP := strings.SplitN(addrCIDR, "/", 2)[0]
 	ln, err := protocol.Listen(mesh.Addr(myIP, port))
 	if err != nil {
@@ -391,6 +392,11 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 	}()
 	if consoleTo != "" {
 		go consoleLoop(myIP, consoleTo, port, srv)
+	}
+	if uiFlag {
+		go func() { _ = srv.Serve(ln) }()
+		ui.RunChat(srv, myIP) // bloqueia até a janela fechar
+		return nil
 	}
 	return srv.Serve(ln)
 }
@@ -745,6 +751,7 @@ func cmdJoin(args []string) error {
 	stateFile := fs.String("state", "", "estado do membro (JSON); se existe, retoma sem resgatar")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
 	consoleTo := fs.String("console", "", "ip_fixo para chat interativo no stdin (console)")
+	uiFlag := fs.Bool("ui", false, "abre janela de chat Fyne")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -926,7 +933,7 @@ func cmdJoin(args []string) error {
 			fmt.Fprintf(os.Stderr, "announce para %s: %v\n", p.IpFixo, err)
 		}
 	}
-	return serveMesh(node, addrCIDR, *meshPort, peers, me, id, *presence, *consoleTo)
+	return serveMesh(node, addrCIDR, *meshPort, peers, me, id, *presence, *consoleTo, *uiFlag)
 }
 
 // persistPackageIdentity grava a identidade vinda do pacote em

@@ -49,6 +49,7 @@ type Server struct {
 	updateNotas     string                    // notas da versão anunciada
 	releaseSigner   *crypto.Identity          // chave de release local (assina notices)
 	releasePub      string                    // pubkey de release confiável ("" = aceita tudo, PoC)
+	chatHook        func(ChatEvent)           // callback p/ UI (nil = só stderr)
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -273,6 +274,9 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				s.touch(g.De)
 				s.logHistory("in", &pb.ChatMessage{De: g.De, Para: "grupo:" + g.Grupo, Texto: g.Texto, Ts: g.Ts}, env.MsgId)
 				fmt.Fprintf(os.Stderr, "[%s][%s] %s\n", g.Grupo, g.De, g.Texto)
+				if s.chatHook != nil {
+					s.chatHook(ChatEvent{Grupo: g.Grupo, De: g.De, Texto: g.Texto})
+				}
 				s.gossipGroup(g, env.MsgId)
 			}
 		case pb.MessageType_MSG_1TO1:
@@ -287,6 +291,9 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				s.touch(m.De)
 				s.logHistory("in", m, env.MsgId)
 				fmt.Fprintf(os.Stderr, "[%s] %s\n", m.De, m.Texto)
+				if s.chatHook != nil {
+					s.chatHook(ChatEvent{De: m.De, Para: m.Para, Texto: m.Texto})
+				}
 			}
 		}
 	}
@@ -1055,6 +1062,18 @@ func fetchAssetOnce(hash, from, me string, port int, chunks map[uint64][]byte) (
 		return len(out), true, nil
 	}
 }
+
+// ChatEvent é uma mensagem de chat recebida pela malha, entregue à UI.
+type ChatEvent struct {
+	Grupo string // "" = mensagem 1:1
+	De    string
+	Para  string // ip_fixo destinatário (1:1)
+	Texto string
+}
+
+// SetChatHook registra callback para mensagens recebidas (MSG_1TO1 e
+// MSG_GROUP). A UI usa para alimentar a janela sem fazer polling.
+func (s *Server) SetChatHook(fn func(ChatEvent)) { s.chatHook = fn }
 
 // SetReleaseSigner registra a chave de release local: os notices
 // UPDATE_PROPAGATE passam a ser assinados (campo assinatura/pub).
