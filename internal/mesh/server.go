@@ -19,6 +19,7 @@ import (
 	"stahc/internal/protocol"
 	pb "stahc/internal/protocol/pb"
 	"stahc/internal/transport/wg"
+	"stahc/internal/version"
 )
 
 // Server atende envelopes dentro do túnel e mantém a tabela WG
@@ -234,6 +235,19 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				if !s.blocked(t.De) {
 					s.touch(t.De)
 					fmt.Fprintf(os.Stderr, "\n[%s digitando...]\n", t.De)
+				}
+			}
+		case pb.MessageType_UPDATE_PROPAGATE:
+			u := &pb.UpdateNotice{}
+			if err := protocol.DecodePayload(env, u); err == nil && u.Versao != "" {
+				if u.De != "" {
+					s.touch(u.De)
+				}
+				if !s.seen(env.MsgId) {
+					if version.Newer(u.Versao, version.Version) {
+						fmt.Fprintf(os.Stderr, "update disponível: %s (de %s)\n", u.Versao, u.De)
+					}
+					s.gossipUpdate(u, env.MsgId)
 				}
 			}
 		case pb.MessageType_MSG_GROUP:
@@ -913,6 +927,42 @@ func (s *Server) gossipGroup(g *pb.GroupMessage, msgID string) {
 	}
 	for _, p := range s.Peers() {
 		if p.IpFixo == "" || p.IpFixo == s.myIP || p.IpFixo == g.De {
+			continue
+		}
+		go s.deliver(env, p.IpFixo)
+	}
+}
+
+// BroadcastUpdates anuncia nossa versão aos peers (UPDATE_PROPAGATE
+// com TTL — cada receptor repropaga).
+func (s *Server) BroadcastUpdates() {
+	u := &pb.UpdateNotice{
+		Versao: version.Version, De: s.myIP,
+		Notas: "build local", Ts: time.Now().Unix(), Ttl: 4,
+	}
+	env, err := protocol.NewEnvelope(pb.MessageType_UPDATE_PROPAGATE, 1, u, protocol.NewMsgID())
+	if err != nil {
+		return
+	}
+	for _, p := range s.Peers() {
+		if p.IpFixo != "" {
+			go s.deliver(env, p.IpFixo)
+		}
+	}
+}
+
+// gossipUpdate repropaga um UpdateNotice recebido com ttl-1.
+func (s *Server) gossipUpdate(u *pb.UpdateNotice, msgID string) {
+	if u.Ttl <= 1 {
+		return
+	}
+	u.Ttl--
+	env, err := protocol.NewEnvelope(pb.MessageType_UPDATE_PROPAGATE, 1, u, msgID)
+	if err != nil {
+		return
+	}
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP || p.IpFixo == u.De {
 			continue
 		}
 		go s.deliver(env, p.IpFixo)

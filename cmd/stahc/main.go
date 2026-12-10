@@ -28,6 +28,7 @@ import (
 	"stahc/internal/redeem"
 	"stahc/internal/transport/wg"
 	"stahc/internal/ui"
+	"stahc/internal/version"
 )
 
 const usage = `uso: stahc <comando> [flags]
@@ -100,6 +101,8 @@ func main() {
 		err = cmdBlock(os.Args[2:])
 	case "history":
 		err = cmdHistory(os.Args[2:])
+	case "version":
+		fmt.Println(version.Version)
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -378,6 +381,7 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 	go func() {
 		time.Sleep(2 * time.Second) // deixa a malha estabilizar
 		srv.BroadcastAssets()
+		srv.BroadcastUpdates()
 	}()
 	if consoleTo != "" {
 		go consoleLoop(myIP, consoleTo, port, srv)
@@ -511,6 +515,7 @@ func cmdSeed(args []string) error {
 		go func() {
 			time.Sleep(2 * time.Second)
 			srv.BroadcastAssets()
+			srv.BroadcastUpdates()
 		}()
 		fmt.Fprintf(os.Stderr, "malha ouvindo em %s\n", ln.Addr())
 		go srv.Serve(ln)

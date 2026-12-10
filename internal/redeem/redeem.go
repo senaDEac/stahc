@@ -188,7 +188,12 @@ func (b *Bootstrap) Serve() error {
 }
 
 // Close encerra o listener.
-func (b *Bootstrap) Close() error { return b.ln.Close() }
+func (b *Bootstrap) Close() error {
+	if b.ln == nil {
+		return nil
+	}
+	return b.ln.Close()
+}
 
 // Members retorna a malha atual conhecida pelo bootstrap.
 func (b *Bootstrap) Members() []*pb.PeerInfo {

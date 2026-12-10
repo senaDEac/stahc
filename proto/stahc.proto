@@ -106,6 +106,18 @@ message PeerEntry {
   repeated string assets = 4; // hashes sha256 que o peer anunciou ter
 }
 
+// Aviso de versão disponível — payload de UPDATE_PROPAGATE.
+// Gossip com TTL como MSG_GROUP; UPDATE_RELEASE fica reservado
+// para releases assinados oficiais.
+message UpdateNotice {
+  string versao = 1;      // semver x.y.z
+  string de = 2;         // ip_fixo de quem anunciou
+  string notas = 3;
+  string asset_hash = 4; // sha256 do pacote de update (asset gossip §3.8)
+  int64 ts = 5;
+  uint32 ttl = 6;        // saltos restantes
+}
+
 // Chat de grupo — payload de MSG_GROUP. Gossip com TTL: cada membro
 // repassa aos seus peers decrementando ttl até 0 (docs §5).
 message GroupMessage {
