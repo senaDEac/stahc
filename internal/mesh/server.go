@@ -4,10 +4,12 @@ package mesh
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -41,6 +43,7 @@ type Server struct {
 	outbox          map[string][]*pb.Envelope // MSG_1TO1 pendentes por ip_fixo (store-and-forward)
 	seenMsgs        map[string]bool           // msg_ids já entregues (dedup)
 	presenceTimeout time.Duration             // janela de online (3× heartbeat)
+	storeDir        string                    // ~/.config/stahc — outbox.json + history.jsonl
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -65,6 +68,83 @@ func NewServer(node *wg.Node, myIP string, port int, peersIniciais []*pb.PeerInf
 		}
 	}
 	return s
+}
+
+// SetStoreDir aponta o diretório de estado (~/.config/stahc) e
+// carrega a outbox persistida, se houver.
+func (s *Server) SetStoreDir(dir string) {
+	s.storeDir = dir
+	if dir == "" {
+		return
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "outbox.json"))
+	if err != nil {
+		return
+	}
+	var data map[string][]struct {
+		De, Para, Texto, MsgID string
+		Ts                     int64
+	}
+	if json.Unmarshal(raw, &data) != nil {
+		return
+	}
+	for ip, msgs := range data {
+		for _, m := range msgs {
+			env, err := protocol.NewEnvelope(pb.MessageType_MSG_1TO1, 1,
+				&pb.ChatMessage{De: m.De, Para: m.Para, Texto: m.Texto, Ts: m.Ts}, m.MsgID)
+			if err == nil {
+				s.outbox[ip] = append(s.outbox[ip], env)
+			}
+		}
+	}
+}
+
+// saveOutbox persiste a fila (tmp+rename, 0600).
+func (s *Server) saveOutbox() {
+	if s.storeDir == "" {
+		return
+	}
+	type item struct {
+		De, Para, Texto, MsgID string
+		Ts                     int64
+	}
+	data := map[string][]item{}
+	for ip, q := range s.outbox {
+		for _, env := range q {
+			m := &pb.ChatMessage{}
+			if protocol.DecodePayload(env, m) != nil {
+				continue
+			}
+			data[ip] = append(data[ip], item{m.De, m.Para, m.Texto, env.MsgId, m.Ts})
+		}
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	path := filepath.Join(s.storeDir, "outbox.json")
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, raw, 0o600) == nil {
+		os.Rename(tmp, path)
+	}
+}
+
+// logHistory anexa a mensagem entregue/recebida em history.jsonl.
+func (s *Server) logHistory(dir string, m *pb.ChatMessage, msgID string) {
+	if s.storeDir == "" {
+		return
+	}
+	raw, _ := json.Marshal(map[string]any{
+		"dir": dir, "de": m.De, "para": m.Para,
+		"texto": m.Texto, "ts": m.Ts, "msg_id": msgID,
+	})
+	f, err := os.OpenFile(filepath.Join(s.storeDir, "history.jsonl"),
+		os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	f.Write(append(raw, '\n'))
 }
 
 // Peers retorna os peers conhecidos (cópia).
@@ -166,6 +246,7 @@ func (s *Server) handleConn(c *protocol.Conn) {
 					continue // reenvio de store-and-forward — dedup
 				}
 				s.touch(m.De)
+				s.logHistory("in", m, env.MsgId)
 				fmt.Fprintf(os.Stderr, "[%s] %s\n", m.De, m.Texto)
 			}
 		}
@@ -784,20 +865,31 @@ func (s *Server) SendChatTo(para, texto string) error {
 	return nil
 }
 
-// deliver tenta enviar um envelope a um peer.
+// deliver tenta enviar um envelope a um peer. Em caso de MSG_1TO1
+// entregue, registra no histórico local.
 func (s *Server) deliver(env *pb.Envelope, peerIP string) error {
 	c, err := protocol.Dial(Addr(peerIP, s.port))
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	return c.Send(env)
+	if err := c.Send(env); err != nil {
+		return err
+	}
+	if env.Tipo == pb.MessageType_MSG_1TO1 {
+		m := &pb.ChatMessage{}
+		if protocol.DecodePayload(env, m) == nil {
+			s.logHistory("out", m, env.MsgId)
+		}
+	}
+	return nil
 }
 
 func (s *Server) enqueue(ip string, env *pb.Envelope) {
 	s.mu.Lock()
 	s.outbox[ip] = append(s.outbox[ip], env)
 	s.mu.Unlock()
+	s.saveOutbox()
 }
 
 // flushOutbox entrega a fila pendente de um peer (chamado quando ele
@@ -818,8 +910,12 @@ func (s *Server) flushOutbox(ip string) {
 		s.mu.Lock()
 		if len(s.outbox[ip]) > 0 && s.outbox[ip][0] == env {
 			s.outbox[ip] = s.outbox[ip][1:]
+			if len(s.outbox[ip]) == 0 {
+				delete(s.outbox, ip)
+			}
 		}
 		s.mu.Unlock()
+		s.saveOutbox()
 	}
 }
 

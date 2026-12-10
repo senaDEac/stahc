@@ -98,6 +98,8 @@ func main() {
 		err = cmdRoster(os.Args[2:])
 	case "block":
 		err = cmdBlock(os.Args[2:])
+	case "history":
+		err = cmdHistory(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -370,6 +372,7 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 	}
 	if bl, err := blocks.Open(mustBlockPath()); err == nil {
 		srv.SetBlocks(bl)
+		srv.SetStoreDir(filepath.Dir(mustBlockPath()))
 	}
 	go srv.RunHeartbeat(presence)
 	go func() {
@@ -494,6 +497,7 @@ func cmdSeed(args []string) error {
 		srv = mesh.NewServer(node, myIP, *meshPort, initial)
 		if bl, err := blocks.Open(mustBlockPath()); err == nil {
 			srv.SetBlocks(bl)
+			srv.SetStoreDir(filepath.Dir(mustBlockPath()))
 		}
 		if pub, err := node.PublicKey(); err == nil {
 			srv.SetSelf(&pb.PeerInfo{WgPubkey: pub, IpFixo: myIP})
@@ -1442,4 +1446,55 @@ func cmdBlock(args []string) error {
 	default:
 		return fmt.Errorf("uso: stahc block -ip <ip_fixo> [-off] | -list")
 	}
+}
+
+// cmdHistory lista o histórico local de mensagens (history.jsonl).
+//
+//	stahc history [-with fd00:57ac::X] [-n 50]
+func cmdHistory(args []string) error {
+	fs := flag.NewFlagSet("history", flag.ExitOnError)
+	with := fs.String("with", "", "filtra por ip_fixo da outra ponta")
+	n := fs.Int("n", 50, "máximo de mensagens")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	p := mustBlockPath()
+	if p == "" {
+		return fmt.Errorf("home indisponível")
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(p), "history.jsonl"))
+	if err != nil {
+		return fmt.Errorf("sem histórico: %w", err)
+	}
+	type msg struct {
+		Dir, De, Para, Texto string
+		Ts                   int64 `json:"ts"`
+	}
+	var out []msg
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if line == "" {
+			continue
+		}
+		var m msg
+		if json.Unmarshal([]byte(line), &m) != nil {
+			continue
+		}
+		if *with != "" && m.De != *with && m.Para != *with {
+			continue
+		}
+		out = append(out, m)
+	}
+	if len(out) > *n {
+		out = out[len(out)-*n:]
+	}
+	for _, m := range out {
+		other := m.De
+		if m.Dir == "out" {
+			other = m.Para
+		}
+		fmt.Printf("%s %s %s: %s\n",
+			time.UnixMilli(m.Ts).Format("2006-01-02 15:04:05"),
+			map[string]string{"in": "<-", "out": "->"}[m.Dir], other, m.Texto)
+	}
+	return nil
 }
