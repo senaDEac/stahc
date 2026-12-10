@@ -81,6 +81,7 @@ func (cw *chatWin) appendMsg(s string) {
 // headless se a janela fechar.
 func RunChat(srv *mesh.Server, myIP string) {
 	a := app.New()
+	a.Metadata().Migrations["fyneDo"] = true // modelo de threads 2.6+: sem warnings
 	w := a.NewWindow("stahc Messenger")
 	w.Resize(fyne.NewSize(780, 560))
 
@@ -218,7 +219,7 @@ func RunChat(srv *mesh.Server, myIP string) {
 				widget.NewSeparator(),
 			)
 			cw.win = a.NewWindow(tituloConv(c))
-			cw.win.Resize(fyne.NewSize(520, 480))
+			cw.win.Resize(fyne.NewSize(560, 660))
 			cw.win.SetContent(container.NewBorder(header, bottom, nil, nil, cw.list))
 			cw.win.SetOnClosed(func() {
 				mu.Lock()
