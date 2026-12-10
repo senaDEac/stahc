@@ -189,7 +189,7 @@ Todo membro com malha ativa envia `PRESENCE` a cada **15s** (flag `-presence`; `
 - Formato exato dos payloads protobuf por `tipo` (próxima iteração deste doc).
 - Mensagens offline: ~~ordenação~~ por `ts` no receptor; ~~idempotência~~ por `Envelope.msg_id` (janela 8192); store-and-forward no remetente (`outbox.json`), flush na transição online.
 - ~~Presença~~ — definido em §4.1; ~~"digitando..."~~ implementado (`TYPING`, throttle 3s).
-- ~~Gossip de updates~~ — `UPDATE_PROPAGATE` com `ttl` (TTL 4), dedup por `msg_id`, rebroadcast a cada 40 heartbeats; `asset_hash` dispara auto-download via asset gossip; `UPDATE_RELEASE` reservado p/ releases assinados.
-- ~~Assets content-addressed~~ — `ASSET_OFFER`/`ASSET_REQUEST`/`ASSET_DATA` (32KiB chunks), diretório com providers, `-get` multi-fonte sequencial.
+- ~~Gossip de updates~~ — `UPDATE_PROPAGATE` com `ttl` (TTL 4), dedup por `msg_id`, rebroadcast a cada 40 heartbeats; `asset_hash` dispara auto-download via asset gossip; ~~`UPDATE_RELEASE`~~ implementado: `assinatura`/`release_pub` Ed25519 sobre `versao|asset_hash|ts`, verificação fail-closed quando `STAHC_RELEASE_PUB`/`release.key` configurados (`stahc releasekey`).
+- ~~Assets content-addressed~~ — `ASSET_OFFER`/`ASSET_REQUEST`/`ASSET_DATA` (32KiB chunks), diretório com providers, `-get` multi-fonte sequencial; download com retentativa (4×) e resume por offset contíguo; afinidade por conteúdo ainda pendente.
 - `MSG_GROUP`: canal aberto por nome, gossip com TTL 4 — ~~falta membership/ACL~~.
 - `HONEYPOT_FEED`: reservado, sem spec ainda.
