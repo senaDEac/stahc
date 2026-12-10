@@ -309,7 +309,7 @@ func cmdWG(args []string) error {
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha (chat/peer-exchange); 0 desativa")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
 	consoleTo := fs.String("console", "", "ip_fixo para chat interativo no stdin (console)")
-	uiFlag := fs.Bool("ui", false, "abre janela de chat Fyne (em goroutine — fechar não derruba o nó)")
+	uiFlag := fs.Bool("ui", false, "abre janela de chat Fyne (fechar deixa o nó headless)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -418,7 +418,11 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 		go consoleLoop(myIP, consoleTo, port, srv)
 	}
 	if uiFlag {
-		go ui.RunChat(srv, myIP) // fechar a janela não derruba o nó
+		// RunChat na thread principal (fyne exige); Serve em goroutine.
+		// Fechar a janela retorna aqui — o nó segue servindo headless.
+		go srv.Serve(ln)
+		ui.RunChat(srv, myIP)
+		select {}
 	}
 	return srv.Serve(ln)
 }
@@ -445,7 +449,7 @@ func cmdSeed(args []string) error {
 	stateFile := fs.String("state", "", "arquivo de registro persistente (JSON)")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
-	uiFlag := fs.Bool("ui", false, "abre janela de chat Fyne (em goroutine — fechar não derruba o nó)")
+	uiFlag := fs.Bool("ui", false, "abre janela de chat Fyne (fechar deixa o nó headless)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -589,7 +593,9 @@ func cmdSeed(args []string) error {
 	}
 
 	if *uiFlag && srv != nil {
-		go ui.RunChat(srv, myIP) // fechar a janela não derruba o nó
+		// RunChat na thread principal (fyne exige); malha/heartbeat já
+		// rodam em goroutines — fechar a janela deixa o nó headless.
+		ui.RunChat(srv, myIP)
 	}
 	node.Wait()
 	return nil
@@ -802,7 +808,7 @@ func cmdJoin(args []string) error {
 	stateFile := fs.String("state", "", "estado do membro (JSON); se existe, retoma sem resgatar")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
 	consoleTo := fs.String("console", "", "ip_fixo para chat interativo no stdin (console)")
-	uiFlag := fs.Bool("ui", false, "abre janela de chat Fyne (em goroutine — fechar não derruba o nó)")
+	uiFlag := fs.Bool("ui", false, "abre janela de chat Fyne (fechar deixa o nó headless)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

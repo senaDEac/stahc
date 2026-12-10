@@ -202,6 +202,16 @@ func RunChat(srv *mesh.Server, myIP string) {
 			fyne.Do(func() {
 				mu.Lock()
 				contacts = srv.Contacts()
+				sort.Slice(contacts, func(i, j int) bool {
+					ni, nj := contactName(contacts[i]), contactName(contacts[j])
+					if ni == "" {
+						ni = displayIP(contactIP(contacts[i]))
+					}
+					if nj == "" {
+						nj = displayIP(contactIP(contacts[j]))
+					}
+					return strings.ToLower(ni) < strings.ToLower(nj)
+				})
 				mu.Unlock()
 				contactList.Refresh()
 			})
