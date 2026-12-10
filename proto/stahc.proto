@@ -197,3 +197,34 @@ message BlockNotice {
   string de = 7;                // ip_fixo do emissor do aviso
   bool unblock = 8;             // true = revogação de bloqueio
 }
+
+// Nível da resposta graduada aplicada a uma tentativa de resgate
+// (docs/protocolo.md §4). OBSERVACAO cobre também o "sucesso
+// plausível" do honeypot — o ataque recebe resposta verossímil,
+// mas nunca entra na malha.
+enum HoneypotNivel {
+  HONEYPOT_OBSERVACAO = 0; // nível 0 — observação / resposta plausível
+  HONEYPOT_AVISO = 1;      // nível 1 — intenção benigna, aviso
+  HONEYPOT_IMEDIATO = 2;   // nível 2 — VM detectada, honeypot direto
+  HONEYPOT_BLOQUEIO = 3;   // nível 3 — bloqueio (fp reincidente)
+}
+
+// Alerta de honeypot/observação replicado na malha
+// (docs/protocolo.md §4.2). Emitido apenas por nós com bootstrap
+// de resgate ativo (seeds); trafega como gossip com TTL.
+// Telemetria do ATACANTE — nunca contém dados de membros legítimos.
+message HoneypotFeed {
+  string de = 1;                  // ip_fixo do membro emissor (seed)
+  int64 ts = 2;                   // unix seconds do evento
+  string alvo = 3;                // IP:porta de origem do atacante
+  HoneypotNivel nivel = 4;        // resposta graduada aplicada
+  string motivo = 5;              // convite_reuso|vm_detectada|fp_bloqueado|
+                                  // convite_invalido|assinatura_invalida|expirado
+  string id_convite = 6;          // convite apresentado ("" se não parseou)
+  string fp_hash = 7;             // sha256 do HwFingerprint ("" se ausente)
+  repeated string vm_evidence = 8;// só NOMES dos sinais — nunca valores (§3.2)
+  uint32 tentativas = 9;          // ocorrências agregadas deste alvo/motivo
+  uint32 ttl = 10;                // saltos restantes no gossip
+  string pubkey = 11;             // Ed25519 do emissor (TOFU)
+  string assinatura = 12;         // Ed25519 sobre payload canônico (§4.2)
+}

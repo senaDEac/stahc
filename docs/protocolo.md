@@ -184,6 +184,46 @@ Todo membro com malha ativa envia `PRESENCE` a cada **15s** (flag `-presence`; `
 
 ---
 
+### 4.2 HONEYPOT_FEED — telemetria de honeypot replicada na malha
+
+O honeypot vive no **bootstrap de resgate** (`internal/redeem`), que só existe em nós com `-redeem` ativo — hoje, os seeds. O relatório (§3.2) exige que "toda tentativa gera alerta replicado na malha (painel distribuído, não centralizado)". `HONEYPOT_FEED` é esse alerta: um gossip assinado que transporta a telemetria do ataque para todos os membros.
+
+#### Emissão
+
+- Somente o nó que observou o evento emite — membros comuns **nunca** geram feeds (não têm bootstrap).
+- `redeem.Bootstrap` ganha callback `OnObserve(*pb.HoneypotFeed)`; `cmd/stahc` liga o callback ao `mesh.Server` do mesmo processo. O bootstrap continua autoridade sobre honeypot/bloqueio — a malha só transporta.
+- **Agregação anti-amplificação**: um scan de Internet não pode virar tempestade de gossip. O bootstrap agrega por `(alvo, motivo)`:
+  - `nivel ≥ 2` (honeypot imediato / bloqueio) → emite imediatamente;
+  - `nivel 0/1` (observação / aviso) → acumula em `tentativas` e emite no máximo **1 feed por chave a cada 15 min** (o resto só incrementa o contador).
+- `ttl = 4` inicial, como `MSG_GROUP`/`GROUP_NOTICE`/`UPDATE_PROPAGATE`.
+
+#### Payload canônico assinado
+
+```
+de|alvo|nivel|motivo|id_convite|fp_hash|ts|tentativas|vm_evidence_csv|pubkey
+```
+
+`vm_evidence_csv` = nomes dos sinais ordenados, unidos por `,` (mesma regra do `HwFingerprint`: **nunca** valores brutos). `ttl` fica fora — muda a cada re-gossip.
+
+#### Recepção
+
+1. Assinatura **obrigatória** (não há transição legada como em MSG_1TO1): feed sem `assinatura`/`pubkey` válidos → drop + log.
+2. `checkIdentity(de, pubkey)` — TOFU igual aos demais tipos assinados.
+3. Dedup por `msg_id`; entra no rate-limit de gossip (token bucket por conexão).
+4. Receptor **anexa uma linha em `~/.config/stahc/honeypot_feed.jsonl`** (0600, append-only — "logs imutáveis", §3.2) e loga no stderr. Repropaga com `ttl-1` até 0.
+
+#### O que o feed NÃO faz (v1)
+
+- **Nenhuma ação automática**: membro não bloqueia, não altera `badFP`, não desconfia de ninguém com base no feed. É telemetria consultiva.
+- Seeds podem, em iteração futura, correlacionar feeds entre si para popular `badFP` — mas promoção exige **≥ 2 seeds independentes reportando o mesmo `fp_hash`**, senão um membro malicioso envenenaria a blocklist alheia.
+- O payload bruto do atacante **nunca** é propagado (pode ser gigante ou hostil) — só metadados. Se evidência de payload for necessária, guarda-se sha256+tamanho localmente, não o conteúdo.
+
+#### Privacidade (§3.6)
+
+O feed só circula dentro do túnel WG. `alvo` é o IP de origem do atacante — é justamente a inteligência pretendida. Nenhum dado de membro legítimo (IP fixo, pubkey, fingerprint de hardware real) trafega no feed: `fp_hash` é sha256 unidirecional e `id_convite` é o convite descartável apresentado.
+
+---
+
 ## 5. Pendências a detalhar
 
 ### Payloads por tipo (implementado)
@@ -200,18 +240,18 @@ Todo membro com malha ativa envia `PRESENCE` a cada **15s** (flag `-presence`; `
 | `ASSET_REQUEST/DATA` | `AssetRequest{hash, de, offset}` / `AssetData{hash, offset, chunk, fim}` | TCP, chunks 32KiB |
 | `BLOCK_NOTICE` | `BlockNotice{ip_fixo, de, emitido_em, unblock, assinatura}` | gossip + Ed25519 |
 | `UPDATE_PROPAGATE` | `UpdateNotice{versao, de, notas, asset_hash, ts, ttl, assinatura, release_pub}` | gossip TTL 4 + Ed25519 |
+| `HONEYPOT_FEED` | `HoneypotFeed{de, ts, alvo, nivel, motivo, id_convite, fp_hash, vm_evidence[], tentativas, ttl, pubkey, assinatura}` | gossip TTL 4 + Ed25519 (§4.2) |
 
 Criptografia em trânsito: malha TCP dentro do túnel WG; resgate Noise XX (`:porta` sorteada por boot, `-redeem :0`).
 
 ### Estado local (~/.config/stahc, 0600)
 
-`identity.key` (Ed25519), `release.key` (opcional), `blocks.json`, `contacts.json` (`alias|ip`), `groups.json`, `outbox.json` e `history.jsonl` — **os dois últimos cifrados AES-256-GCM** (chave = sha256 da seed Ed25519; linhas `E1:`+base64 no history).
+`identity.key` (Ed25519), `release.key` (opcional), `blocks.json`, `contacts.json` (`alias|ip`), `groups.json`, `group_acl.json`, `outbox.json`, `history.jsonl` e `honeypot_feed.jsonl` — **outbox e history cifrados AES-256-GCM** (chave = sha256 da seed Ed25519; linhas `E1:`+base64 no history). `honeypot_feed.jsonl` é append-only em claro: é o log imutável de telemetria de ataque (§4.2).
 
 ### Pendências restantes
 
-- ACL criptográfico de grupos (hoje `groups.json` é preferência local; gossip aberto).
 - Afinidade de assets por conteúdo trocado (parcial: contatos primeiro no `-get`).
-- `HONEYPOT_FEED`: reservado, sem spec.
+- `HONEYPOT_FEED`: spec em §4.2 — implementação pendente (callback `OnObserve` no bootstrap + handler no mesh).
 - DHT fallback para assets; multi-device formal (backup/restore já cobre identidade).
 - Empacotador `.stahcpkg`: liberar `stahc*` no firewall no primeiro boot.
 - Testes E2E automatizados (hoje manuais).
