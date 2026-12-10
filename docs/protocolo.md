@@ -250,6 +250,9 @@ Criptografia em trânsito: malha TCP dentro do túnel WG; resgate Noise XX (`:po
 
 ### Pendências restantes
 
+Os itens adiados conscientemente (com gatilho de revisita) estão em
+**[pendencias.md](pendencias.md)** — leia antes de iniciar features grandes.
+
 - Afinidade de assets por conteúdo trocado (parcial: contatos primeiro no `-get`).
 - `HONEYPOT_FEED`: **implementado** (§4.2) — `OnObserve` no bootstrap, agregação 15min, gossip assinado, `honeypot_feed.jsonl`. Verificado E2E.
 - DHT formal para assets: **dispensado por ora** — `ASSET_OFFER` já é flooding epidemic com dedup (cada nó repropaga 1× por peer), `DIRECTORY_QUERY` resolve lookup sob demanda e `asset -get -via` tem fallback que varre todos os peers. Kademlia só faria sentido com malha de centenas de nós; o custo (eclipse/envenenamento de k-buckets) não se paga na escala atual.

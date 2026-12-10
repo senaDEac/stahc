@@ -51,6 +51,13 @@ Durante o trabalho, o Devin do vine deve, quando relevante:
 
 GitHub é a fonte de verdade para histórico/backup. Commitar e dar push antes de trocar de máquina é recomendado, embora o filesystem compartilhado já evite divergência.
 
+## Backlog adiado (lembrete)
+
+`docs/pendencias.md` lista itens **conscientemente adiados** (DHT formal,
+multi-device, UX pendente etc.), cada um com **gatilho de revisita**.
+Antes de iniciar qualquer feature grande, releia esse arquivo — a hora de
+um item pode ter chegado.
+
 ## Re-estabelecer a conexão (runbook)
 
 Se a pasta aparecer vazia/travada no unoserver ou o SSH falhar, seguir nesta ordem:
