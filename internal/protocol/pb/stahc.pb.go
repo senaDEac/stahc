@@ -115,6 +115,62 @@ func (MessageType) EnumDescriptor() ([]byte, []int) {
 	return file_proto_stahc_proto_rawDescGZIP(), []int{0}
 }
 
+// Nível da resposta graduada aplicada a uma tentativa de resgate
+// (docs/protocolo.md §4). OBSERVACAO cobre também o "sucesso
+// plausível" do honeypot — o ataque recebe resposta verossímil,
+// mas nunca entra na malha.
+type HoneypotNivel int32
+
+const (
+	HoneypotNivel_HONEYPOT_OBSERVACAO HoneypotNivel = 0 // nível 0 — observação / resposta plausível
+	HoneypotNivel_HONEYPOT_AVISO      HoneypotNivel = 1 // nível 1 — intenção benigna, aviso
+	HoneypotNivel_HONEYPOT_IMEDIATO   HoneypotNivel = 2 // nível 2 — VM detectada, honeypot direto
+	HoneypotNivel_HONEYPOT_BLOQUEIO   HoneypotNivel = 3 // nível 3 — bloqueio (fp reincidente)
+)
+
+// Enum value maps for HoneypotNivel.
+var (
+	HoneypotNivel_name = map[int32]string{
+		0: "HONEYPOT_OBSERVACAO",
+		1: "HONEYPOT_AVISO",
+		2: "HONEYPOT_IMEDIATO",
+		3: "HONEYPOT_BLOQUEIO",
+	}
+	HoneypotNivel_value = map[string]int32{
+		"HONEYPOT_OBSERVACAO": 0,
+		"HONEYPOT_AVISO":      1,
+		"HONEYPOT_IMEDIATO":   2,
+		"HONEYPOT_BLOQUEIO":   3,
+	}
+)
+
+func (x HoneypotNivel) Enum() *HoneypotNivel {
+	p := new(HoneypotNivel)
+	*p = x
+	return p
+}
+
+func (x HoneypotNivel) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HoneypotNivel) Descriptor() protoreflect.EnumDescriptor {
+	return file_proto_stahc_proto_enumTypes[1].Descriptor()
+}
+
+func (HoneypotNivel) Type() protoreflect.EnumType {
+	return &file_proto_stahc_proto_enumTypes[1]
+}
+
+func (x HoneypotNivel) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HoneypotNivel.Descriptor instead.
+func (HoneypotNivel) EnumDescriptor() ([]byte, []int) {
+	return file_proto_stahc_proto_rawDescGZIP(), []int{1}
+}
+
 // Envelope de toda mensagem da malha (docs/protocolo.md §1).
 type Envelope struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1552,6 +1608,143 @@ func (x *BlockNotice) GetUnblock() bool {
 	return false
 }
 
+// Alerta de honeypot/observação replicado na malha
+// (docs/protocolo.md §4.2). Emitido apenas por nós com bootstrap
+// de resgate ativo (seeds); trafega como gossip com TTL.
+// Telemetria do ATACANTE — nunca contém dados de membros legítimos.
+type HoneypotFeed struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	De     string                 `protobuf:"bytes,1,opt,name=de,proto3" json:"de,omitempty"`                                 // ip_fixo do membro emissor (seed)
+	Ts     int64                  `protobuf:"varint,2,opt,name=ts,proto3" json:"ts,omitempty"`                                // unix seconds do evento
+	Alvo   string                 `protobuf:"bytes,3,opt,name=alvo,proto3" json:"alvo,omitempty"`                             // IP:porta de origem do atacante
+	Nivel  HoneypotNivel          `protobuf:"varint,4,opt,name=nivel,proto3,enum=stahc.HoneypotNivel" json:"nivel,omitempty"` // resposta graduada aplicada
+	Motivo string                 `protobuf:"bytes,5,opt,name=motivo,proto3" json:"motivo,omitempty"`                         // convite_reuso|vm_detectada|fp_bloqueado|
+	// convite_invalido|assinatura_invalida|expirado
+	IdConvite     string   `protobuf:"bytes,6,opt,name=id_convite,json=idConvite,proto3" json:"id_convite,omitempty"`    // convite apresentado ("" se não parseou)
+	FpHash        string   `protobuf:"bytes,7,opt,name=fp_hash,json=fpHash,proto3" json:"fp_hash,omitempty"`             // sha256 do HwFingerprint ("" se ausente)
+	VmEvidence    []string `protobuf:"bytes,8,rep,name=vm_evidence,json=vmEvidence,proto3" json:"vm_evidence,omitempty"` // só NOMES dos sinais — nunca valores (§3.2)
+	Tentativas    uint32   `protobuf:"varint,9,opt,name=tentativas,proto3" json:"tentativas,omitempty"`                  // ocorrências agregadas deste alvo/motivo
+	Ttl           uint32   `protobuf:"varint,10,opt,name=ttl,proto3" json:"ttl,omitempty"`                               // saltos restantes no gossip
+	Pubkey        string   `protobuf:"bytes,11,opt,name=pubkey,proto3" json:"pubkey,omitempty"`                          // Ed25519 do emissor (TOFU)
+	Assinatura    string   `protobuf:"bytes,12,opt,name=assinatura,proto3" json:"assinatura,omitempty"`                  // Ed25519 sobre payload canônico (§4.2)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HoneypotFeed) Reset() {
+	*x = HoneypotFeed{}
+	mi := &file_proto_stahc_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HoneypotFeed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HoneypotFeed) ProtoMessage() {}
+
+func (x *HoneypotFeed) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_stahc_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HoneypotFeed.ProtoReflect.Descriptor instead.
+func (*HoneypotFeed) Descriptor() ([]byte, []int) {
+	return file_proto_stahc_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *HoneypotFeed) GetDe() string {
+	if x != nil {
+		return x.De
+	}
+	return ""
+}
+
+func (x *HoneypotFeed) GetTs() int64 {
+	if x != nil {
+		return x.Ts
+	}
+	return 0
+}
+
+func (x *HoneypotFeed) GetAlvo() string {
+	if x != nil {
+		return x.Alvo
+	}
+	return ""
+}
+
+func (x *HoneypotFeed) GetNivel() HoneypotNivel {
+	if x != nil {
+		return x.Nivel
+	}
+	return HoneypotNivel_HONEYPOT_OBSERVACAO
+}
+
+func (x *HoneypotFeed) GetMotivo() string {
+	if x != nil {
+		return x.Motivo
+	}
+	return ""
+}
+
+func (x *HoneypotFeed) GetIdConvite() string {
+	if x != nil {
+		return x.IdConvite
+	}
+	return ""
+}
+
+func (x *HoneypotFeed) GetFpHash() string {
+	if x != nil {
+		return x.FpHash
+	}
+	return ""
+}
+
+func (x *HoneypotFeed) GetVmEvidence() []string {
+	if x != nil {
+		return x.VmEvidence
+	}
+	return nil
+}
+
+func (x *HoneypotFeed) GetTentativas() uint32 {
+	if x != nil {
+		return x.Tentativas
+	}
+	return 0
+}
+
+func (x *HoneypotFeed) GetTtl() uint32 {
+	if x != nil {
+		return x.Ttl
+	}
+	return 0
+}
+
+func (x *HoneypotFeed) GetPubkey() string {
+	if x != nil {
+		return x.Pubkey
+	}
+	return ""
+}
+
+func (x *HoneypotFeed) GetAssinatura() string {
+	if x != nil {
+		return x.Assinatura
+	}
+	return ""
+}
+
 var File_proto_stahc_proto protoreflect.FileDescriptor
 
 const file_proto_stahc_proto_rawDesc = "" +
@@ -1694,7 +1887,27 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"assinatura\x12\x17\n" +
 	"\aip_fixo\x18\x06 \x01(\tR\x06ipFixo\x12\x0e\n" +
 	"\x02de\x18\a \x01(\tR\x02de\x12\x18\n" +
-	"\aunblock\x18\b \x01(\bR\aunblock*\xc0\x02\n" +
+	"\aunblock\x18\b \x01(\bR\aunblock\"\xc9\x02\n" +
+	"\fHoneypotFeed\x12\x0e\n" +
+	"\x02de\x18\x01 \x01(\tR\x02de\x12\x0e\n" +
+	"\x02ts\x18\x02 \x01(\x03R\x02ts\x12\x12\n" +
+	"\x04alvo\x18\x03 \x01(\tR\x04alvo\x12*\n" +
+	"\x05nivel\x18\x04 \x01(\x0e2\x14.stahc.HoneypotNivelR\x05nivel\x12\x16\n" +
+	"\x06motivo\x18\x05 \x01(\tR\x06motivo\x12\x1d\n" +
+	"\n" +
+	"id_convite\x18\x06 \x01(\tR\tidConvite\x12\x17\n" +
+	"\afp_hash\x18\a \x01(\tR\x06fpHash\x12\x1f\n" +
+	"\vvm_evidence\x18\b \x03(\tR\n" +
+	"vmEvidence\x12\x1e\n" +
+	"\n" +
+	"tentativas\x18\t \x01(\rR\n" +
+	"tentativas\x12\x10\n" +
+	"\x03ttl\x18\n" +
+	" \x01(\rR\x03ttl\x12\x16\n" +
+	"\x06pubkey\x18\v \x01(\tR\x06pubkey\x12\x1e\n" +
+	"\n" +
+	"assinatura\x18\f \x01(\tR\n" +
+	"assinatura*\xc0\x02\n" +
 	"\vMessageType\x12\x0f\n" +
 	"\vMSG_UNKNOWN\x10\x00\x12\n" +
 	"\n" +
@@ -1718,7 +1931,12 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\rHONEYPOT_FEED\x10\x0f\x12\n" +
 	"\n" +
 	"\x06TYPING\x10\x10\x12\x10\n" +
-	"\fGROUP_NOTICE\x10\x11B\x1cZ\x1astahc/internal/protocol/pbb\x06proto3"
+	"\fGROUP_NOTICE\x10\x11*j\n" +
+	"\rHoneypotNivel\x12\x17\n" +
+	"\x13HONEYPOT_OBSERVACAO\x10\x00\x12\x12\n" +
+	"\x0eHONEYPOT_AVISO\x10\x01\x12\x15\n" +
+	"\x11HONEYPOT_IMEDIATO\x10\x02\x12\x15\n" +
+	"\x11HONEYPOT_BLOQUEIO\x10\x03B\x1cZ\x1astahc/internal/protocol/pbb\x06proto3"
 
 var (
 	file_proto_stahc_proto_rawDescOnce sync.Once
@@ -1732,42 +1950,45 @@ func file_proto_stahc_proto_rawDescGZIP() []byte {
 	return file_proto_stahc_proto_rawDescData
 }
 
-var file_proto_stahc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_proto_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_proto_stahc_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_proto_stahc_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_proto_stahc_proto_goTypes = []any{
 	(MessageType)(0),        // 0: stahc.MessageType
-	(*Envelope)(nil),        // 1: stahc.Envelope
-	(*HwFingerprint)(nil),   // 2: stahc.HwFingerprint
-	(*Invite)(nil),          // 3: stahc.Invite
-	(*RedeemRequest)(nil),   // 4: stahc.RedeemRequest
-	(*PeerInfo)(nil),        // 5: stahc.PeerInfo
-	(*RedeemResponse)(nil),  // 6: stahc.RedeemResponse
-	(*Presence)(nil),        // 7: stahc.Presence
-	(*DirectoryQuery)(nil),  // 8: stahc.DirectoryQuery
-	(*DirectoryAnswer)(nil), // 9: stahc.DirectoryAnswer
-	(*PeerEntry)(nil),       // 10: stahc.PeerEntry
-	(*UpdateNotice)(nil),    // 11: stahc.UpdateNotice
-	(*GroupMessage)(nil),    // 12: stahc.GroupMessage
-	(*GroupNotice)(nil),     // 13: stahc.GroupNotice
-	(*ChatMessage)(nil),     // 14: stahc.ChatMessage
-	(*AssetOffer)(nil),      // 15: stahc.AssetOffer
-	(*AssetRequest)(nil),    // 16: stahc.AssetRequest
-	(*AssetData)(nil),       // 17: stahc.AssetData
-	(*Typing)(nil),          // 18: stahc.Typing
-	(*BlockNotice)(nil),     // 19: stahc.BlockNotice
+	(HoneypotNivel)(0),      // 1: stahc.HoneypotNivel
+	(*Envelope)(nil),        // 2: stahc.Envelope
+	(*HwFingerprint)(nil),   // 3: stahc.HwFingerprint
+	(*Invite)(nil),          // 4: stahc.Invite
+	(*RedeemRequest)(nil),   // 5: stahc.RedeemRequest
+	(*PeerInfo)(nil),        // 6: stahc.PeerInfo
+	(*RedeemResponse)(nil),  // 7: stahc.RedeemResponse
+	(*Presence)(nil),        // 8: stahc.Presence
+	(*DirectoryQuery)(nil),  // 9: stahc.DirectoryQuery
+	(*DirectoryAnswer)(nil), // 10: stahc.DirectoryAnswer
+	(*PeerEntry)(nil),       // 11: stahc.PeerEntry
+	(*UpdateNotice)(nil),    // 12: stahc.UpdateNotice
+	(*GroupMessage)(nil),    // 13: stahc.GroupMessage
+	(*GroupNotice)(nil),     // 14: stahc.GroupNotice
+	(*ChatMessage)(nil),     // 15: stahc.ChatMessage
+	(*AssetOffer)(nil),      // 16: stahc.AssetOffer
+	(*AssetRequest)(nil),    // 17: stahc.AssetRequest
+	(*AssetData)(nil),       // 18: stahc.AssetData
+	(*Typing)(nil),          // 19: stahc.Typing
+	(*BlockNotice)(nil),     // 20: stahc.BlockNotice
+	(*HoneypotFeed)(nil),    // 21: stahc.HoneypotFeed
 }
 var file_proto_stahc_proto_depIdxs = []int32{
 	0,  // 0: stahc.Envelope.tipo:type_name -> stahc.MessageType
-	2,  // 1: stahc.RedeemRequest.hw_fingerprint:type_name -> stahc.HwFingerprint
-	5,  // 2: stahc.RedeemResponse.peers:type_name -> stahc.PeerInfo
-	5,  // 3: stahc.Presence.peer:type_name -> stahc.PeerInfo
-	10, // 4: stahc.DirectoryAnswer.entries:type_name -> stahc.PeerEntry
-	5,  // 5: stahc.PeerEntry.peer:type_name -> stahc.PeerInfo
-	6,  // [6:6] is the sub-list for method output_type
-	6,  // [6:6] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	3,  // 1: stahc.RedeemRequest.hw_fingerprint:type_name -> stahc.HwFingerprint
+	6,  // 2: stahc.RedeemResponse.peers:type_name -> stahc.PeerInfo
+	6,  // 3: stahc.Presence.peer:type_name -> stahc.PeerInfo
+	11, // 4: stahc.DirectoryAnswer.entries:type_name -> stahc.PeerEntry
+	6,  // 5: stahc.PeerEntry.peer:type_name -> stahc.PeerInfo
+	1,  // 6: stahc.HoneypotFeed.nivel:type_name -> stahc.HoneypotNivel
+	7,  // [7:7] is the sub-list for method output_type
+	7,  // [7:7] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_proto_stahc_proto_init() }
@@ -1780,8 +2001,8 @@ func file_proto_stahc_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_stahc_proto_rawDesc), len(file_proto_stahc_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   19,
+			NumEnums:      2,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
