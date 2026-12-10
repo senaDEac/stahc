@@ -44,6 +44,26 @@ const (
 	binaryName   = "stahc" // + ".exe" no Windows
 )
 
+// pkgReadme vai dentro de todo .stahcpkg — instruções de firewall
+// para o primeiro boot (o nó cria a iface stahcN e precisa das regras).
+const pkgReadme = `STAHC — pacote de entrada na malha
+=====================================
+
+1) Descompacte e execute:  ./stahc join -pkg <este-arquivo> -key "<senha>"
+   (ou abra o app — ele pede a senha do pacote)
+
+2) Firewall — libere UMA vez (exemplo ufw):
+     sudo ufw allow in on stahc+ 
+     sudo ufw allow out on stahc+
+   ou por porta: UDP 51820-51830 (WireGuard) e TCP 7777 (malha)
+   na interface stahc*. Sem isso, peers não se alcançam.
+
+3) Um nó WireGuard por máquina — não rode dois joins/wg no mesmo host.
+
+4) Seus dados ficam em ~/.config/stahc (0600): identidade, contatos,
+   grupos, histórico cifrado. Backup: stahc backup -state <member.json>
+`
+
 // Manifest é o manifest.json dentro do pacote.
 type Manifest struct {
 	Versao        int      `json:"versao"`
@@ -154,6 +174,7 @@ func Build(opts Options, unlock []byte) ([]byte, error) {
 	}{
 		{manifestName, mraw},
 		{identityName, opts.IdentityPEM},
+		{"LEIAME.txt", []byte(pkgReadme)},
 	}
 	if len(opts.Binary) > 0 {
 		files = append(files, struct {
