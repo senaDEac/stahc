@@ -122,6 +122,8 @@ func main() {
 		err = cmdStatus(os.Args[2:])
 	case "group":
 		err = cmdGroup(os.Args[2:])
+	case "grouprole":
+		err = cmdGroupRole(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -1678,6 +1680,83 @@ func cmdGroup(args []string) error {
 			fmt.Println(g)
 		}
 	}
+	return nil
+}
+
+// cmdGroupRole emite um GROUP_NOTICE assinado (mudança de papel).
+// Stateless: lê o roster local (group_acl.json) para preencher admin,
+// assina com identity.key e envia a um peer — o gossip propaga.
+//
+//	stahc grouprole -grupo geral -ip fd00:57ac::2 -papel secretario \
+//	    -to "[fd00:57ac::2]:7777" -me fd00:57ac::2
+//
+// papéis: membro | secretario | admin | "" (remove). Só funciona se a
+// identidade local for admin do grupo (ou secretário p/ membro).
+func cmdGroupRole(args []string) error {
+	fs := flag.NewFlagSet("grouprole", flag.ExitOnError)
+	grupo := fs.String("grupo", "", "nome do grupo")
+	ip := fs.String("ip", "", "ip_fixo do membro afetado")
+	papel := fs.String("papel", "membro", "membro|secretario|admin|'' p/ remover")
+	to := fs.String("to", "", "destino host:port de um peer da malha")
+	me := fs.String("me", "", "meu ip_fixo")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *grupo == "" || *ip == "" || *to == "" || *me == "" {
+		return fmt.Errorf("informe -grupo, -ip, -to e -me")
+	}
+	// roster local para preencher admin/admin_pub
+	p := mustBlockPath()
+	if p == "" {
+		return fmt.Errorf("home indisponível")
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(p), "group_acl.json"))
+	if err != nil {
+		return fmt.Errorf("sem roster local do grupo (grupo_acl.json): %w", err)
+	}
+	var acls map[string]struct {
+		AdminIP  string            `json:"admin_ip"`
+		AdminPub string            `json:"admin_pub"`
+		Membros  map[string]string `json:"membros"`
+	}
+	if json.Unmarshal(raw, &acls) != nil {
+		return fmt.Errorf("group_acl.json inválido")
+	}
+	acl, ok := acls[*grupo]
+	if !ok {
+		return fmt.Errorf("grupo %s sem roster local", *grupo)
+	}
+	if acl.Membros[*me] != "admin" && !(acl.Membros[*me] == "secretario" && *papel == "membro") {
+		return fmt.Errorf("%s não é admin/secretário do grupo %s", *me, *grupo)
+	}
+	n := &pb.GroupNotice{
+		Grupo: *grupo, Admin: acl.AdminIP, AdminPub: acl.AdminPub,
+		Ip: *ip, Papel: *papel, Ts: time.Now().Unix(), Ttl: 4,
+	}
+	id, err := crypto.LoadOrCreate()
+	if err != nil {
+		return err
+	}
+	mesh.SignGroupNotice(id, n)
+	toAddr := *to
+	if !strings.Contains(toAddr, "]") {
+		if i := strings.LastIndex(toAddr, ":"); i >= 0 {
+			toAddr = net.JoinHostPort(toAddr[:i], toAddr[i+1:])
+		}
+	}
+	c, err := protocol.Dial(toAddr)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	env, err := protocol.NewEnvelope(pb.MessageType_GROUP_NOTICE, 1, n, protocol.NewMsgID())
+	if err != nil {
+		return err
+	}
+	if err := c.Send(env); err != nil {
+		return err
+	}
+	fmt.Printf("notice enviado: %s %s → %s\n", *grupo, *ip, *papel)
 	return nil
 }
 

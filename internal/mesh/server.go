@@ -52,7 +52,9 @@ type Server struct {
 	chatHook        func(ChatEvent)           // callback p/ UI (nil = só stderr)
 	contacts        *blocks.List              // contatos locais (contacts.json)
 	groups          *blocks.List              // grupos locais (groups.json)
-	outboxLoaded    bool                      // outbox.json já carregado (após signer+dir)
+	groupACLs       map[string]*groupACL      // roster por grupo (GROUP_NOTICE)
+	aclLoaded       bool
+	outboxLoaded    bool // outbox.json já carregado (após signer+dir)
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -81,9 +83,81 @@ func NewServer(node *wg.Node, myIP string, port int, peersIniciais []*pb.PeerInf
 
 // SetStoreDir aponta o diretório de estado (~/.config/stahc) e
 // carrega a outbox persistida, se houver.
+// groupACL é o roster de um grupo: admin fixo + papéis por ip_fixo.
+// Persistido em group_acl.json; populado por GROUP_NOTICE assinado.
+type groupACL struct {
+	AdminIP  string            `json:"admin_ip"`
+	AdminPub string            `json:"admin_pub"`
+	Membros  map[string]string `json:"membros"` // ip_fixo → "admin"|"secretario"|"membro"
+}
+
 func (s *Server) SetStoreDir(dir string) {
 	s.storeDir = dir
 	s.loadOutbox()
+	s.loadGroupACL()
+}
+
+// loadGroupACL carrega os rosters persistidos (group_acl.json).
+func (s *Server) loadGroupACL() {
+	if s.storeDir == "" || s.aclLoaded {
+		return
+	}
+	s.aclLoaded = true
+	raw, err := os.ReadFile(filepath.Join(s.storeDir, "group_acl.json"))
+	if err != nil {
+		return
+	}
+	var data map[string]*groupACL
+	if json.Unmarshal(raw, &data) == nil {
+		s.groupACLs = data
+	}
+}
+
+// saveGroupACL persiste os rosters (tmp+rename, 0600).
+func (s *Server) saveGroupACL() {
+	if s.storeDir == "" || s.groupACLs == nil {
+		return
+	}
+	raw, err := json.Marshal(s.groupACLs)
+	if err != nil {
+		return
+	}
+	path := filepath.Join(s.storeDir, "group_acl.json")
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, raw, 0o600) == nil {
+		os.Rename(tmp, path)
+	}
+}
+
+// aclMemberOf reporta se meu ip consta no roster do grupo.
+// Sem roster conhecido → aberto (transição); com roster → só membros.
+func (s *Server) aclMemberOf(grupo string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	acl, ok := s.groupACLs[grupo]
+	if !ok || acl == nil {
+		return true
+	}
+	_, member := acl.Membros[s.myIP]
+	return member
+}
+
+// learnGroupAdmin registra o criador do grupo na primeira MSG_GROUP
+// assinada vista — a assinatura autentica o ip_fixo do admin (TOFU).
+func (s *Server) learnGroupAdmin(grupo, de, pub string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.groupACLs == nil {
+		s.groupACLs = map[string]*groupACL{}
+	}
+	if _, ok := s.groupACLs[grupo]; ok {
+		return
+	}
+	s.groupACLs[grupo] = &groupACL{
+		AdminIP: de, AdminPub: pub,
+		Membros: map[string]string{de: "admin"},
+	}
+	s.saveGroupACL()
 }
 
 // loadOutbox carrega a fila persistida uma única vez — precisa rodar
@@ -211,7 +285,8 @@ func (s *Server) Serve(ln net.Listener) error {
 func gossipRateLimited(t pb.MessageType) bool {
 	switch t {
 	case pb.MessageType_MSG_GROUP, pb.MessageType_UPDATE_PROPAGATE,
-		pb.MessageType_ASSET_OFFER, pb.MessageType_BLOCK_NOTICE:
+		pb.MessageType_ASSET_OFFER, pb.MessageType_BLOCK_NOTICE,
+		pb.MessageType_GROUP_NOTICE:
 		return true
 	}
 	return false
@@ -327,11 +402,14 @@ func (s *Server) handleConn(c *protocol.Conn) {
 					fmt.Fprintf(os.Stderr, "msg grupo %s de %s rejeitada: assinatura inválida\n", g.Grupo, g.De)
 					continue
 				}
+				if g.Pubkey != "" {
+					s.learnGroupAdmin(g.Grupo, g.De, g.Pubkey) // admin = 1º remetente assinado
+				}
 				if s.seen(env.MsgId) {
 					continue // já visto neste gossip — evita tempestade
 				}
 				s.touch(g.De)
-				member := s.memberOfGroup(g.Grupo)
+				member := s.memberOfGroup(g.Grupo) && s.aclMemberOf(g.Grupo)
 				if member {
 					s.logHistory("in", &pb.ChatMessage{De: g.De, Para: "grupo:" + g.Grupo, Texto: g.Texto, Ts: g.Ts}, env.MsgId)
 					fmt.Fprintf(os.Stderr, "[%s][%s] %s\n", g.Grupo, g.De, g.Texto)
@@ -340,6 +418,15 @@ func (s *Server) handleConn(c *protocol.Conn) {
 					}
 				}
 				s.gossipGroup(g, env.MsgId) // propaga mesmo sem exibir
+			}
+		case pb.MessageType_GROUP_NOTICE:
+			n := &pb.GroupNotice{}
+			if err := protocol.DecodePayload(env, n); err == nil && n.Grupo != "" {
+				s.touch(n.Admin)
+				if !s.seen(env.MsgId) {
+					s.applyGroupNotice(n)
+					s.gossipGroupNotice(n, env.MsgId)
+				}
 			}
 		case pb.MessageType_MSG_1TO1:
 			m := &pb.ChatMessage{}
@@ -1046,6 +1133,143 @@ func (s *Server) verifyGroupMsg(g *pb.GroupMessage) bool {
 	return s.checkIdentity(g.De, g.Pubkey)
 }
 
+// noticeSignPayload é o texto canônico assinado num GroupNotice.
+func noticeSignPayload(n *pb.GroupNotice) []byte {
+	return []byte(fmt.Sprintf("%s|%s|%s|%s|%s|%d|%s",
+		n.Grupo, n.Admin, n.AdminPub, n.Ip, n.Papel, n.Ts, n.Pubkey))
+}
+
+// SignGroupNotice preenche pubkey+assinatura do emissor — exportado
+// para o CLI stateless (stahc grouprole) assinar também.
+func SignGroupNotice(id *crypto.Identity, n *pb.GroupNotice) {
+	if id == nil {
+		return
+	}
+	n.Pubkey = id.PublicKeyB64()
+	n.Assinatura = base64.RawURLEncoding.EncodeToString(id.Sign(noticeSignPayload(n)))
+}
+
+// verifyGroupNotice checa a assinatura do notice.
+func verifyGroupNotice(n *pb.GroupNotice) bool {
+	if n.Assinatura == "" || n.Pubkey == "" {
+		return false
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(n.Assinatura)
+	if err != nil {
+		return false
+	}
+	return crypto.Verify(n.Pubkey, noticeSignPayload(n), sig) == nil
+}
+
+// authorizedNotice decide se o emissor pode aplicar o notice:
+// - papéis "admin"/"secretario" → só o admin assina;
+// - "membro"/"" → admin ou secretário (secretário não mexe em staff);
+// - n.Admin/n.AdminPub precisam bater com o roster conhecido.
+func (s *Server) authorizedNotice(n *pb.GroupNotice) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	acl, ok := s.groupACLs[n.Grupo]
+	if !ok || acl == nil {
+		return false // sem roster, não há como verificar o admin
+	}
+	if n.Admin != acl.AdminIP || n.AdminPub != acl.AdminPub {
+		return false
+	}
+	if n.Pubkey == acl.AdminPub {
+		return true
+	}
+	if n.Papel == "admin" || n.Papel == "secretario" {
+		return false
+	}
+	// secretário? resolve ip do assinante via binding id_pubkey dos peers
+	for ip, papel := range acl.Membros {
+		if papel != "secretario" {
+			continue
+		}
+		if p, ok := s.peers[ip]; ok && p.IdPubkey == n.Pubkey {
+			return true
+		}
+	}
+	return false
+}
+
+// applyGroupNotice valida e aplica um GROUP_NOTICE ao roster local.
+func (s *Server) applyGroupNotice(n *pb.GroupNotice) {
+	if !verifyGroupNotice(n) || !s.authorizedNotice(n) {
+		fmt.Fprintf(os.Stderr, "group notice %s/%s rejeitado: não autorizado\n", n.Grupo, n.Ip)
+		return
+	}
+	s.mu.Lock()
+	acl := s.groupACLs[n.Grupo]
+	if n.Papel == "" {
+		delete(acl.Membros, n.Ip)
+	} else {
+		acl.Membros[n.Ip] = n.Papel
+	}
+	s.saveGroupACL()
+	s.mu.Unlock()
+	fmt.Fprintf(os.Stderr, "grupo %s: %s → %s (aviso de %s)\n",
+		n.Grupo, n.Ip, n.Papel, n.Admin)
+}
+
+// GroupRole aplica uma mudança de papel localmente e gossip — chamado
+// pelo nó quando o usuário administra um grupo do qual é admin/secretário.
+func (s *Server) GroupRole(grupo, ip, papel string) error {
+	s.mu.Lock()
+	acl, ok := s.groupACLs[grupo]
+	if !ok || acl == nil {
+		s.mu.Unlock()
+		return fmt.Errorf("grupo %s sem roster conhecido", grupo)
+	}
+	myRole := acl.Membros[s.myIP]
+	staff := papel == "admin" || papel == "secretario"
+	allowed := myRole == "admin" || (!staff && myRole == "secretario")
+	if !allowed {
+		s.mu.Unlock()
+		return fmt.Errorf("sem permissão: papel %s não pode atribuir %s", myRole, papel)
+	}
+	s.mu.Unlock()
+
+	n := &pb.GroupNotice{
+		Grupo: grupo, Admin: acl.AdminIP, AdminPub: acl.AdminPub,
+		Ip: ip, Papel: papel, Ts: time.Now().Unix(), Ttl: 4,
+	}
+	if s.signer != nil {
+		n.Pubkey = s.signer.PublicKeyB64()
+		n.Assinatura = base64.RawURLEncoding.EncodeToString(s.signer.Sign(noticeSignPayload(n)))
+	}
+	env, err := protocol.NewEnvelope(pb.MessageType_GROUP_NOTICE, 1, n, protocol.NewMsgID())
+	if err != nil {
+		return err
+	}
+	s.applyGroupNotice(n) // aplica local também
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP {
+			continue
+		}
+		go s.deliver(env, p.IpFixo)
+	}
+	return nil
+}
+
+// gossipGroupNotice repropaga GROUP_NOTICE com TTL-1 (dedup por msg_id).
+func (s *Server) gossipGroupNotice(n *pb.GroupNotice, msgID string) {
+	if n.Ttl <= 1 {
+		return
+	}
+	n.Ttl--
+	env, err := protocol.NewEnvelope(pb.MessageType_GROUP_NOTICE, 1, n, msgID)
+	if err != nil {
+		return
+	}
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP {
+			continue
+		}
+		go s.deliver(env, p.IpFixo)
+	}
+}
+
 // SendChatTo entrega MSG_1TO1 ao peer. Se o peer está offline (ou o
 // envio falha), a mensagem entra na outbox e é entregue quando ele
 // voltar — store-and-forward no remetente (docs/protocolo.md §5).
@@ -1081,6 +1305,9 @@ func (s *Server) SendGroupTo(grupo, texto string) error {
 		Ts: time.Now().Unix(), Ttl: 4,
 	}
 	s.signGroup(g)
+	if g.Pubkey != "" {
+		s.learnGroupAdmin(grupo, s.myIP, g.Pubkey) // quem fala primeiro é admin (TOFU)
+	}
 	env, err := protocol.NewEnvelope(pb.MessageType_MSG_GROUP, 1, g, protocol.NewMsgID())
 	if err != nil {
 		return err

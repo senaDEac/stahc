@@ -30,6 +30,7 @@ enum MessageType {
   BLOCK_NOTICE = 14;
   HONEYPOT_FEED = 15;
   TYPING = 16;
+  GROUP_NOTICE = 17;
 }
 
 // Fingerprint de hardware enviado no resgate (docs/protocolo.md §3).
@@ -130,6 +131,21 @@ message GroupMessage {
   uint32 ttl = 5;        // saltos restantes
   string pubkey = 6;     // Ed25519 do remetente (TOFU)
   string assinatura = 7; // Ed25519 sobre grupo|de|texto|ts|pubkey
+}
+
+// Controle de membership de grupo — payload de GROUP_NOTICE.
+// Gossip com TTL como MSG_GROUP. O admin (criador do grupo) assina;
+// secretários podem gerenciar apenas membros comuns.
+message GroupNotice {
+  string grupo = 1;
+  string admin = 2;        // ip_fixo do admin do grupo
+  string admin_pub = 3;   // Ed25519 do admin (para verificação)
+  string ip = 4;          // membro afetado
+  string papel = 5;       // "admin"|"secretario"|"membro"|"" (remove)
+  int64 ts = 6;
+  uint32 ttl = 7;
+  string pubkey = 8;      // chave do emissor do notice (admin ou secretário)
+  string assinatura = 9;  // Ed25519 sobre grupo|admin|admin_pub|ip|papel|ts|pubkey
 }
 
 // Chat 1:1 — payload de MSG_1TO1.

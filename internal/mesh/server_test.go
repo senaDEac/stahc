@@ -116,3 +116,46 @@ func TestChatMsgAssinatura(t *testing.T) {
 		t.Fatal("mensagem sem assinatura deveria passar")
 	}
 }
+
+func TestGroupACLFluxo(t *testing.T) {
+	admin, _ := crypto.Generate()
+	membro, _ := crypto.Generate()
+	// admin do grupo "geral" = ::2 (aprendido da 1ª MSG_GROUP assinada)
+	s := &Server{signer: admin, myIP: "fd00:57ac::2",
+		peers: map[string]*pb.PeerInfo{}, groupACLs: map[string]*groupACL{}}
+	s.learnGroupAdmin("geral", "fd00:57ac::2", admin.PublicKeyB64())
+
+	// admin adiciona ::103 como membro — notice assinado pelo admin
+	n := &pb.GroupNotice{Grupo: "geral", Admin: "fd00:57ac::2",
+		AdminPub: admin.PublicKeyB64(), Ip: "fd00:57ac::103", Papel: "membro",
+		Ts: 1, Ttl: 4}
+	SignGroupNotice(admin, n)
+	if !verifyGroupNotice(n) {
+		t.Fatal("notice do admin deveria ter assinatura válida")
+	}
+	if !s.authorizedNotice(n) {
+		t.Fatal("admin deveria estar autorizado")
+	}
+	s.applyGroupNotice(n)
+	if s.groupACLs["geral"].Membros["fd00:57ac::103"] != "membro" {
+		t.Fatal("membro não aplicado")
+	}
+
+	// não-admin tenta promover a secretario — rejeitado
+	fake := &pb.GroupNotice{Grupo: "geral", Admin: "fd00:57ac::2",
+		AdminPub: admin.PublicKeyB64(), Ip: "fd00:57ac::9", Papel: "secretario",
+		Ts: 2, Ttl: 4}
+	SignGroupNotice(membro, fake)
+	if s.authorizedNotice(fake) {
+		t.Fatal("não-admin não deveria estar autorizado")
+	}
+
+	// admin falso (AdminPub divergente) — rejeitado
+	fake2 := &pb.GroupNotice{Grupo: "geral", Admin: "fd00:57ac::9",
+		AdminPub: membro.PublicKeyB64(), Ip: "fd00:57ac::9", Papel: "membro",
+		Ts: 3, Ttl: 4}
+	SignGroupNotice(membro, fake2)
+	if s.authorizedNotice(fake2) {
+		t.Fatal("admin divergente deveria falhar")
+	}
+}
