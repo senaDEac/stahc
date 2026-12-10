@@ -246,6 +246,9 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				if !s.seen(env.MsgId) {
 					if version.Newer(u.Versao, version.Version) {
 						fmt.Fprintf(os.Stderr, "update disponível: %s (de %s)\n", u.Versao, u.De)
+						if u.AssetHash != "" && u.De != "" {
+							go s.fetchUpdate(u)
+						}
 					}
 					s.gossipUpdate(u, env.MsgId)
 				}
@@ -944,6 +947,66 @@ func (s *Server) gossipGroup(g *pb.GroupMessage, msgID string) {
 	}
 }
 
+// FetchAsset baixa um asset de um peer e grava no store local.
+// Retorna o tamanho em bytes. Usado pelo CLI e pelo auto-update.
+func FetchAsset(hash, from, me string, port int) (int, error) {
+	c, err := protocol.Dial(Addr(from, port))
+	if err != nil {
+		return 0, err
+	}
+	defer c.Close()
+	env, err := protocol.NewEnvelope(pb.MessageType_ASSET_REQUEST, 1,
+		&pb.AssetRequest{Hash: hash, De: me}, "")
+	if err != nil {
+		return 0, err
+	}
+	if err := c.Send(env); err != nil {
+		return 0, err
+	}
+	chunks := map[uint64][]byte{}
+	var total int
+	for {
+		resp, err := c.Recv()
+		if err != nil {
+			return 0, fmt.Errorf("conexão encerrada antes do fim do asset")
+		}
+		if resp.Tipo != pb.MessageType_ASSET_DATA {
+			continue
+		}
+		d := &pb.AssetData{}
+		if err := protocol.DecodePayload(resp, d); err != nil || d.Hash != hash {
+			continue
+		}
+		chunks[d.Offset] = d.Chunk
+		total += len(d.Chunk)
+		if total > 64<<20 {
+			return 0, fmt.Errorf("asset grande demais (>64MiB)")
+		}
+		if !d.Fim {
+			continue
+		}
+		var out []byte
+		for off := uint64(0); ; off += 32 * 1024 {
+			ch, ok := chunks[off]
+			if !ok {
+				break
+			}
+			out = append(out, ch...)
+			if len(ch) < 32*1024 {
+				break
+			}
+		}
+		got, _, err := asset.Store(out)
+		if err != nil {
+			return 0, err
+		}
+		if got != hash {
+			return 0, fmt.Errorf("hash divergente: esperado %s, recebido %s", hash, got)
+		}
+		return len(out), nil
+	}
+}
+
 // BroadcastUpdates anuncia nossa versão aos peers (UPDATE_PROPAGATE
 // com TTL — cada receptor repropaga).
 func (s *Server) BroadcastUpdates() {
@@ -960,6 +1023,22 @@ func (s *Server) BroadcastUpdates() {
 			go s.deliver(env, p.IpFixo)
 		}
 	}
+}
+
+// fetchUpdate baixa o pacote de update anunciado (asset_hash) do
+// peer que divulgou a versão e grava no store de assets.
+func (s *Server) fetchUpdate(u *pb.UpdateNotice) {
+	n, err := FetchAsset(u.AssetHash, u.De, s.myIP, s.port)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "update %s: download de %s falhou: %v\n", u.Versao, u.De, err)
+		return
+	}
+	short := u.AssetHash
+	if len(short) > 12 {
+		short = short[:12]
+	}
+	fmt.Fprintf(os.Stderr, "update %s baixado de %s (%d bytes, hash %s…)\n",
+		u.Versao, u.De, n, short)
 }
 
 // gossipUpdate repropaga um UpdateNotice recebido com ttl-1.

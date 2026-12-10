@@ -1306,65 +1306,14 @@ func cmdAsset(args []string) error {
 	}
 }
 
-// assetGet baixa um asset de um peer: envia ASSET_REQUEST e coleta
-// os ASSET_DATA até o bloco final, montando e gravando no store.
+// assetGet baixa um asset de um peer via mesh.FetchAsset.
 func assetGet(hash, from, me string, port int) error {
-	c, err := protocol.Dial(mesh.Addr(from, port))
+	n, err := mesh.FetchAsset(hash, from, me, port)
 	if err != nil {
 		return err
 	}
-	defer c.Close()
-	env, err := protocol.NewEnvelope(pb.MessageType_ASSET_REQUEST, 1,
-		&pb.AssetRequest{Hash: hash, De: me}, "")
-	if err != nil {
-		return err
-	}
-	if err := c.Send(env); err != nil {
-		return err
-	}
-	chunks := map[uint64][]byte{}
-	var total int
-	for {
-		resp, err := c.Recv()
-		if err != nil {
-			return fmt.Errorf("conexão encerrada antes do fim do asset")
-		}
-		if resp.Tipo != pb.MessageType_ASSET_DATA {
-			continue
-		}
-		d := &pb.AssetData{}
-		if err := protocol.DecodePayload(resp, d); err != nil || d.Hash != hash {
-			continue
-		}
-		chunks[d.Offset] = d.Chunk
-		total += len(d.Chunk)
-		if total > 64<<20 {
-			return fmt.Errorf("asset grande demais (>64MiB)")
-		}
-		if !d.Fim {
-			continue
-		}
-		var out []byte
-		for off := uint64(0); ; off += 32 * 1024 {
-			ch, ok := chunks[off]
-			if !ok {
-				break
-			}
-			out = append(out, ch...)
-			if len(ch) < 32*1024 {
-				break
-			}
-		}
-		got, _, err := asset.Store(out)
-		if err != nil {
-			return err
-		}
-		if got != hash {
-			return fmt.Errorf("hash divergente: esperado %s, recebido %s", hash, got)
-		}
-		fmt.Printf("asset %s baixado (%d bytes)\n", hash[:12], len(out))
-		return nil
-	}
+	fmt.Printf("asset %s baixado (%d bytes)\n", hash[:12], n)
+	return nil
 }
 
 // assetGetVia consulta o diretório num peer (-via) e baixa o asset
