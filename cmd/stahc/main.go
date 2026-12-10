@@ -1483,13 +1483,30 @@ func contactPath() string {
 	return ""
 }
 
+// contactEntry é uma linha de contacts.json: "alias|ip_fixo" ou só "ip_fixo".
+func contactEntry(alias, ip string) string {
+	if alias == "" {
+		return ip
+	}
+	return alias + "|" + ip
+}
+
+// contactIP extrai o ip_fixo de uma entrada de contacts.json.
+func contactIP(entry string) string {
+	if i := strings.LastIndex(entry, "|"); i >= 0 {
+		return entry[i+1:]
+	}
+	return entry
+}
+
 // cmdContact gerencia a lista de contatos local (contacts.json).
 //
-//	stahc contact -add fd00:57ac::2 | -del ip | -list
+//	stahc contact -add fd00:57ac::2 [-name Seed] | -del ip|nome | -list
 func cmdContact(args []string) error {
 	fs := flag.NewFlagSet("contact", flag.ExitOnError)
 	add := fs.String("add", "", "ip_fixo para adicionar aos contatos")
-	del := fs.String("del", "", "ip_fixo para remover dos contatos")
+	name := fs.String("name", "", "apelido do contato")
+	del := fs.String("del", "", "ip_fixo ou apelido para remover dos contatos")
 	fs.Bool("list", false, "lista contatos (padrão)")
 	fs.Parse(args)
 	p := contactPath()
@@ -1502,18 +1519,30 @@ func cmdContact(args []string) error {
 	}
 	switch {
 	case *add != "":
-		if err := l.Add(*add); err != nil {
+		entry := contactEntry(*name, *add)
+		if err := l.Add(entry); err != nil {
 			return err
 		}
-		fmt.Printf("contato adicionado: %s\n", *add)
+		fmt.Printf("contato adicionado: %s\n", entry)
 	case *del != "":
-		if err := l.Remove(*del); err != nil {
-			return err
+		removed := false
+		for _, e := range l.All() {
+			if contactIP(e) == *del || e == *del || strings.SplitN(e, "|", 2)[0] == *del {
+				_ = l.Remove(e)
+				removed = true
+			}
+		}
+		if !removed {
+			return fmt.Errorf("contato não encontrado: %s", *del)
 		}
 		fmt.Printf("contato removido: %s\n", *del)
 	default:
-		for _, ip := range l.All() {
-			fmt.Println(ip)
+		for _, e := range l.All() {
+			if i := strings.LastIndex(e, "|"); i >= 0 {
+				fmt.Printf("%s\t%s\n", e[:i], e[i+1:])
+			} else {
+				fmt.Println(e)
+			}
 		}
 	}
 	return nil
