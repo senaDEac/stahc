@@ -42,8 +42,9 @@ func displayIP(ip string) string {
 }
 
 // RunChat abre a janela Fyne de chat acoplada a um mesh.Server em
-// execução. Bloqueia até a janela fechar — o chamador deve rodar
-// srv.Serve em goroutine quando usar -ui.
+// execução. Bloqueia até a janela fechar — os comandos rodam em
+// goroutine, então fechar a janela apenas desanexa a UI; o nó
+// continua no ar até Ctrl+C.
 //
 // A UI mostra apelidos em vez de ip_fixo sempre que possível — menos
 // informação técnica exposta na tela.
