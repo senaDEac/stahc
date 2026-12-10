@@ -47,6 +47,8 @@ type Server struct {
 	storeDir        string                    // ~/.config/stahc — outbox.json + history.jsonl
 	updateAssetHash string                    // sha256 do pacote de update (asset gossip)
 	updateNotas     string                    // notas da versão anunciada
+	releaseSigner   *crypto.Identity         // chave de release local (assina notices)
+	releasePub      string                    // pubkey de release confiável ("" = aceita tudo, PoC)
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
@@ -244,6 +246,10 @@ func (s *Server) handleConn(c *protocol.Conn) {
 			if err := protocol.DecodePayload(env, u); err == nil && u.Versao != "" {
 				if u.De != "" {
 					s.touch(u.De)
+				}
+				if !s.verifyUpdate(u) {
+					fmt.Fprintf(os.Stderr, "update %s de %s rejeitado: assinatura inválida\n", u.Versao, u.De)
+					continue
 				}
 				if !s.seen(env.MsgId) {
 					if version.Newer(u.Versao, version.Version) {
@@ -1009,6 +1015,43 @@ func FetchAsset(hash, from, me string, port int) (int, error) {
 	}
 }
 
+// SetReleaseSigner registra a chave de release local: os notices
+// UPDATE_PROPAGATE passam a ser assinados (campo assinatura/pub).
+func (s *Server) SetReleaseSigner(id *crypto.Identity) {
+	s.releaseSigner = id
+	s.releasePub = id.PublicKeyB64()
+}
+
+// SetReleasePub configura a chave pública de release confiável.
+// Quando definida, UPDATE_PROPAGATE sem assinatura válida dessa
+// chave é descartado (anti update malicioso via gossip).
+func (s *Server) SetReleasePub(pub string) { s.releasePub = pub }
+
+// updatePayload é o texto canônico assinado num UpdateNotice.
+func updatePayload(u *pb.UpdateNotice) []byte {
+	return []byte(fmt.Sprintf("%s|%s|%d", u.Versao, u.AssetHash, u.Ts))
+}
+
+// verifyUpdate checa a assinatura do notice contra a release_pub
+// anunciada. Sem releasePub configurada, aceita (modo PoC).
+func (s *Server) verifyUpdate(u *pb.UpdateNotice) bool {
+	trusted := s.releasePub
+	if u.ReleasePub != "" && trusted == "" {
+		trusted = u.ReleasePub // ainda não configurada: confia no anúncio
+	}
+	if trusted == "" {
+		return true
+	}
+	if u.ReleasePub != trusted || u.Assinatura == "" {
+		return false
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(u.Assinatura)
+	if err != nil {
+		return false
+	}
+	return crypto.Verify(trusted, updatePayload(u), sig) == nil
+}
+
 // SetUpdateInfo configura o asset_hash/notas que BroadcastUpdates
 // anuncia — o pacote de update deve estar no store de assets local
 // para os peers conseguirem baixá-lo via asset gossip.
@@ -1024,6 +1067,11 @@ func (s *Server) BroadcastUpdates() {
 		Versao: version.Version, De: s.myIP,
 		Notas: s.updateNotas, AssetHash: s.updateAssetHash,
 		Ts: time.Now().Unix(), Ttl: 4,
+	}
+	if s.releaseSigner != nil {
+		u.ReleasePub = s.releaseSigner.PublicKeyB64()
+		sig := s.releaseSigner.Sign(updatePayload(u))
+		u.Assinatura = base64.RawURLEncoding.EncodeToString(sig)
 	}
 	env, err := protocol.NewEnvelope(pb.MessageType_UPDATE_PROPAGATE, 1, u, protocol.NewMsgID())
 	if err != nil {

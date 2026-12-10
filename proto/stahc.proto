@@ -116,6 +116,8 @@ message UpdateNotice {
   string asset_hash = 4; // sha256 do pacote de update (asset gossip §3.8)
   int64 ts = 5;
   uint32 ttl = 6;        // saltos restantes
+  string assinatura = 7;   // Ed25519 sobre versao|asset_hash|ts (release key)
+  string release_pub = 8;  // chave pública da release (para verificação)
 }
 
 // Chat de grupo — payload de MSG_GROUP. Gossip com TTL: cada membro

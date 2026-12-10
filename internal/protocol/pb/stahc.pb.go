@@ -814,7 +814,9 @@ type UpdateNotice struct {
 	Notas         string                 `protobuf:"bytes,3,opt,name=notas,proto3" json:"notas,omitempty"`
 	AssetHash     string                 `protobuf:"bytes,4,opt,name=asset_hash,json=assetHash,proto3" json:"asset_hash,omitempty"` // sha256 do pacote de update (asset gossip §3.8)
 	Ts            int64                  `protobuf:"varint,5,opt,name=ts,proto3" json:"ts,omitempty"`
-	Ttl           uint32                 `protobuf:"varint,6,opt,name=ttl,proto3" json:"ttl,omitempty"` // saltos restantes
+	Ttl           uint32                 `protobuf:"varint,6,opt,name=ttl,proto3" json:"ttl,omitempty"`                                // saltos restantes
+	Assinatura    string                 `protobuf:"bytes,7,opt,name=assinatura,proto3" json:"assinatura,omitempty"`                   // Ed25519 sobre versao|asset_hash|ts (release key)
+	ReleasePub    string                 `protobuf:"bytes,8,opt,name=release_pub,json=releasePub,proto3" json:"release_pub,omitempty"` // chave pública da release (para verificação)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -889,6 +891,20 @@ func (x *UpdateNotice) GetTtl() uint32 {
 		return x.Ttl
 	}
 	return 0
+}
+
+func (x *UpdateNotice) GetAssinatura() string {
+	if x != nil {
+		return x.Assinatura
+	}
+	return ""
+}
+
+func (x *UpdateNotice) GetReleasePub() string {
+	if x != nil {
+		return x.ReleasePub
+	}
+	return ""
 }
 
 // Chat de grupo — payload de MSG_GROUP. Gossip com TTL: cada membro
@@ -1457,7 +1473,7 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\x04peer\x18\x01 \x01(\v2\x0f.stahc.PeerInfoR\x04peer\x12\x16\n" +
 	"\x06online\x18\x02 \x01(\bR\x06online\x12\x1b\n" +
 	"\tlast_seen\x18\x03 \x01(\x03R\blastSeen\x12\x16\n" +
-	"\x06assets\x18\x04 \x03(\tR\x06assets\"\x8d\x01\n" +
+	"\x06assets\x18\x04 \x03(\tR\x06assets\"\xce\x01\n" +
 	"\fUpdateNotice\x12\x16\n" +
 	"\x06versao\x18\x01 \x01(\tR\x06versao\x12\x0e\n" +
 	"\x02de\x18\x02 \x01(\tR\x02de\x12\x14\n" +
@@ -1465,7 +1481,12 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\n" +
 	"asset_hash\x18\x04 \x01(\tR\tassetHash\x12\x0e\n" +
 	"\x02ts\x18\x05 \x01(\x03R\x02ts\x12\x10\n" +
-	"\x03ttl\x18\x06 \x01(\rR\x03ttl\"l\n" +
+	"\x03ttl\x18\x06 \x01(\rR\x03ttl\x12\x1e\n" +
+	"\n" +
+	"assinatura\x18\a \x01(\tR\n" +
+	"assinatura\x12\x1f\n" +
+	"\vrelease_pub\x18\b \x01(\tR\n" +
+	"releasePub\"l\n" +
 	"\fGroupMessage\x12\x14\n" +
 	"\x05grupo\x18\x01 \x01(\tR\x05grupo\x12\x0e\n" +
 	"\x02de\x18\x02 \x01(\tR\x02de\x12\x14\n" +

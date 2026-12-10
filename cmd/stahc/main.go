@@ -106,6 +106,8 @@ func main() {
 		fmt.Println(version.Version)
 	case "release":
 		err = cmdRelease(os.Args[2:])
+	case "releasekey":
+		err = cmdReleaseKey(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n\n%s", os.Args[1], usage)
 		os.Exit(2)
@@ -1411,11 +1413,54 @@ func cmdRelease(args []string) error {
 	return nil
 }
 
-// applyUpdateEnv lê STAHC_UPDATE_HASH/STAHC_UPDATE_NOTAS do ambiente
-// e configura o anúncio UPDATE_PROPAGATE do servidor.
+// cmdReleaseKey gera ~/.config/stahc/release.key (Ed25519) — a chave
+// que assina UPDATE_PROPAGATE nos nós que a possuem. A pública vai
+// para STAHC_RELEASE_PUB nos demais membros.
+//
+//	stahc releasekey [-force]
+func cmdReleaseKey(args []string) error {
+	fs := flag.NewFlagSet("releasekey", flag.ExitOnError)
+	force := fs.Bool("force", false, "sobrescreve release.key existente")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	p := mustBlockPath()
+	if p == "" {
+		return fmt.Errorf("home indisponível")
+	}
+	path := filepath.Join(filepath.Dir(p), "release.key")
+	if _, err := os.Stat(path); err == nil && !*force {
+		return fmt.Errorf("release.key já existe (use -force para sobrescrever)")
+	}
+	id, err := crypto.Generate()
+	if err != nil {
+		return err
+	}
+	if err := id.Save(path); err != nil {
+		return err
+	}
+	fmt.Printf("release.key criada em %s\n", path)
+	fmt.Printf("pubkey (distribuir como STAHC_RELEASE_PUB nos membros):\n  %s\n", id.PublicKeyB64())
+	return nil
+}
+
+// applyUpdateEnv lê STAHC_UPDATE_HASH/STAHC_UPDATE_NOTAS e
+// STAHC_RELEASE_PUB do ambiente e configura o anúncio UPDATE_PROPAGATE.
+// Se existir ~/.config/stahc/release.key, os notices são assinados.
 func applyUpdateEnv(srv *mesh.Server) {
 	if h := os.Getenv("STAHC_UPDATE_HASH"); h != "" {
 		srv.SetUpdateInfo(h, os.Getenv("STAHC_UPDATE_NOTAS"))
+	}
+	if pub := os.Getenv("STAHC_RELEASE_PUB"); pub != "" {
+		srv.SetReleasePub(pub)
+	}
+	if p := mustBlockPath(); p != "" {
+		keyPath := filepath.Join(filepath.Dir(p), "release.key")
+		if raw, err := os.ReadFile(keyPath); err == nil {
+			if id, err := crypto.ParseIdentity(raw); err == nil {
+				srv.SetReleaseSigner(id)
+			}
+		}
 	}
 }
 
