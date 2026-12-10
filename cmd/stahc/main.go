@@ -793,6 +793,7 @@ func cmdJoin(args []string) error {
 	inv := fs.String("invite", "", "convite serializado")
 	pkgPath := fs.String("pkg", "", "convite-pacote .stahcpkg")
 	keyStr := fs.String("key", "", "unlock do pacote (stahc-key1....)")
+	forceIdentity := fs.Bool("force-identity", false, "com -pkg: sobrescreve identity.key divergente (backup automático)")
 	name := fs.String("name", "stahc1", "nome da interface TUN")
 	listen := fs.Int("listen", 51821, "porta UDP WG")
 	endpoint := fs.String("endpoint", "", "endpoint WG público a reportar (IP:porta)")
@@ -859,6 +860,14 @@ func cmdJoin(args []string) error {
 	}
 	if err != nil {
 		return err
+	}
+	if pkg != nil {
+		// A identidade do pacote é a identidade do membro: sem isso,
+		// send/grouprole/history e o resume assinariam com identity.key
+		// divergente e os peers rejeitariam (checkIdentity).
+		if err := adoptPackageIdentity(id, *forceIdentity); err != nil {
+			return err
+		}
 	}
 	fp, err := hwCollect()
 	if err != nil {
@@ -928,9 +937,6 @@ func cmdJoin(args []string) error {
 		peers = res.Resp.Peers
 		fmt.Fprintf(os.Stderr, "resgatado — IP %s, %d peers\n", ipFixo, len(peers))
 		fmt.Fprintf(os.Stderr, "wg pubkey: %s\n", wgPub)
-		if pkg != nil {
-			persistPackageIdentity(id)
-		}
 	}
 
 	// 3. Sobe o nó WG com os peers conhecidos.
@@ -986,25 +992,50 @@ func cmdJoin(args []string) error {
 	return serveMesh(node, addrCIDR, *meshPort, peers, me, id, *presence, *consoleTo, *uiFlag)
 }
 
-// persistPackageIdentity grava a identidade vinda do pacote em
-// ~/.config/stahc/identity.key — somente se ainda não existir uma.
-// Se já houver uma chave diferente, avisa e mantém a local.
-func persistPackageIdentity(id *crypto.Identity) {
-	dir, err := crypto.Dir()
+// adoptPackageIdentity garante que ~/.config/stahc/identity.key seja a
+// identidade vinda do pacote — é ela que o resgate registra e que a malha
+// anuncia via IdPubkey. Sem isso, comandos stateless (send, grouprole,
+// history) e o resume (join -state, que usa LoadOrCreate) assinariam com
+// uma chave divergente e os peers rejeitariam por checkIdentity.
+//
+// Se já houver identity.key igual, é no-op. Se divergir (ou estiver
+// corrompido), falha — a menos que force, caso em que a chave antiga é
+// movida para identity.key.bak-<unixts> antes de gravar a do pacote.
+func adoptPackageIdentity(id *crypto.Identity, force bool) error {
+	path, err := crypto.IdentityPath()
 	if err != nil {
-		return
+		return err
 	}
-	path := filepath.Join(dir, "identity.key")
-	if raw, err := os.ReadFile(path); err == nil {
-		if old, err := crypto.ParseIdentity(raw); err == nil &&
-			old.PublicKeyB64() != id.PublicKeyB64() {
-			fmt.Fprintln(os.Stderr, "aviso: identidade local difere da do pacote — mantendo a existente")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return err
 		}
-		return
+		if err := id.Save(path); err != nil {
+			return fmt.Errorf("não persistiu identidade do pacote: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "identidade do pacote gravada em %s\n", path)
+		return nil
+	}
+	old, perr := crypto.ParseIdentity(raw)
+	if perr == nil && old.PublicKeyB64() == id.PublicKeyB64() {
+		return nil // mesma identidade — nada a fazer
+	}
+	if !force {
+		return fmt.Errorf("identity.key local diverge da identidade do pacote — "+
+			"o membro assina com a chave do pacote e os peers rejeitariam mensagens "+
+			"assinadas com a chave local. Mova %s para um backup ou rode com "+
+			"-force-identity para substituí-la (backup automático)", path)
+	}
+	bak := fmt.Sprintf("%s.bak-%d", path, time.Now().Unix())
+	if err := os.WriteFile(bak, raw, 0o600); err != nil {
+		return fmt.Errorf("backup da identidade antiga falhou: %w", err)
 	}
 	if err := id.Save(path); err != nil {
-		fmt.Fprintf(os.Stderr, "aviso: não persistiu identidade do pacote: %v\n", err)
+		return fmt.Errorf("não persistiu identidade do pacote: %w", err)
 	}
+	fmt.Fprintf(os.Stderr, "identity.key divergente substituída pela do pacote (backup em %s)\n", bak)
+	return nil
 }
 
 // memberState é o estado persistido de um membro na malha.

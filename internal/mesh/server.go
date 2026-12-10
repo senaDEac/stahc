@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -372,7 +373,9 @@ func (s *Server) handleConn(c *protocol.Conn) {
 			if err := protocol.DecodePayload(env, t); err == nil {
 				if !s.blocked(t.De) {
 					s.touch(t.De)
-					fmt.Fprintf(os.Stderr, "\n[%s digitando...]\n", t.De)
+					if s.chatHook != nil {
+						s.chatHook(ChatEvent{De: t.De, Para: t.Para, Typing: true})
+					}
 				}
 			}
 		case pb.MessageType_UPDATE_PROPAGATE:
@@ -1458,10 +1461,11 @@ func fetchAssetOnce(hash, from, me string, port int, chunks map[uint64][]byte) (
 
 // ChatEvent é uma mensagem de chat recebida pela malha, entregue à UI.
 type ChatEvent struct {
-	Grupo string // "" = mensagem 1:1
-	De    string
-	Para  string // ip_fixo destinatário (1:1)
-	Texto string
+	Grupo  string // "" = mensagem 1:1
+	De     string
+	Para   string // ip_fixo destinatário (1:1)
+	Texto  string
+	Typing bool // true = indicador "digitando..." (sem texto)
 }
 
 // SetChatHook registra callback para mensagens recebidas (MSG_1TO1 e
@@ -1813,4 +1817,72 @@ func (s *Server) gossipHoneyFeed(f *pb.HoneypotFeed, msgID string) {
 		}
 		go s.deliver(env, p.IpFixo)
 	}
+}
+
+// SendTyping avisa um peer que estamos digitando (MSG TYPING).
+// Chamadas devem ser throttled pelo cliente (ex.: 1 a cada 3s).
+func (s *Server) SendTyping(para string) {
+	env, err := protocol.NewEnvelope(pb.MessageType_TYPING, 1,
+		&pb.Typing{De: s.myIP, Para: para, Ts: time.Now().UnixMilli()}, "")
+	if err != nil {
+		return
+	}
+	go s.deliver(env, para)
+}
+
+// HistEntry é uma mensagem do histórico local (history.jsonl).
+type HistEntry struct {
+	Dir   string // "in" | "out"
+	De    string
+	Para  string
+	Texto string
+	Ts    int64 // unix millis
+}
+
+// History lê as últimas n mensagens do history.jsonl (decifra linhas
+// E1: com a chave derivada da identidade local). with filtra por
+// ip_fixo da outra ponta ("" = tudo). Ordenado por ts.
+func (s *Server) History(with string, n int) []HistEntry {
+	if s.storeDir == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(s.storeDir, "history.jsonl"))
+	if err != nil {
+		return nil
+	}
+	var key [32]byte
+	hasKey := false
+	if s.signer != nil {
+		key, hasKey = s.signer.StoreKey(), true
+	}
+	var out []HistEntry
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "E1:") {
+			blob, err := base64.RawURLEncoding.DecodeString(line[3:])
+			if err != nil || !hasKey {
+				continue
+			}
+			dec, err := crypto.DecryptStore(key, blob)
+			if err != nil {
+				continue
+			}
+			line = string(dec)
+		}
+		var m HistEntry
+		if json.Unmarshal([]byte(line), &m) != nil {
+			continue
+		}
+		if with != "" && m.De != with && m.Para != with {
+			continue
+		}
+		out = append(out, m)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Ts < out[j].Ts })
+	if n > 0 && len(out) > n {
+		out = out[len(out)-n:]
+	}
+	return out
 }

@@ -48,13 +48,21 @@ func Generate() (*Identity, error) {
 	return &Identity{priv: priv, pub: pub}, nil
 }
 
+// IdentityPath retorna o caminho do arquivo de identidade em Dir().
+func IdentityPath() (string, error) {
+	dir, err := Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, keyFile), nil
+}
+
 // LoadOrCreate carrega a identidade de Dir() ou gera uma nova.
 func LoadOrCreate() (*Identity, error) {
-	dir, err := Dir()
+	path, err := IdentityPath()
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, keyFile)
 
 	raw, err := os.ReadFile(path)
 	if err == nil {
