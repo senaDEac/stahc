@@ -1490,6 +1490,52 @@ func (s *Server) AddContact(ip string) {
 	}
 }
 
+// AddContactEntry registra um contato já formatado ("alias|ip" ou "ip").
+func (s *Server) AddContactEntry(entry string) {
+	if s.contacts != nil && entry != "" {
+		_ = s.contacts.Add(entry)
+	}
+}
+
+// RemoveContact remove um contato pelo ip_fixo (aceita entrada
+// "alias|ip" ou ip puro — remove a entrada cujo ip confere).
+func (s *Server) RemoveContact(ip string) {
+	if s.contacts == nil {
+		return
+	}
+	for _, e := range s.contacts.All() {
+		ein := e
+		if i := strings.LastIndex(ein, "|"); i >= 0 {
+			ein = ein[i+1:]
+		}
+		if ein == ip {
+			_ = s.contacts.Remove(e)
+		}
+	}
+}
+
+// Groups lista os grupos locais do usuário (groups.json).
+func (s *Server) Groups() []string {
+	if s.groups == nil {
+		return nil
+	}
+	return s.groups.All()
+}
+
+// JoinGroup/LeaveGroup entram/saiem de um grupo localmente
+// (groups.json — membership de exibição; ACL real é o GroupNotice).
+func (s *Server) JoinGroup(nome string) {
+	if s.groups != nil && nome != "" {
+		_ = s.groups.Add(nome)
+	}
+}
+
+func (s *Server) LeaveGroup(nome string) {
+	if s.groups != nil {
+		_ = s.groups.Remove(nome)
+	}
+}
+
 // SetGroups registra a lista de grupos locais do usuário.
 // Lista vazia/ausente = participa de todos (default aberto).
 func (s *Server) SetGroups(l *blocks.List) { s.groups = l }
