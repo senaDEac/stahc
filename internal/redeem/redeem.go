@@ -3,6 +3,7 @@
 package redeem
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -27,6 +28,7 @@ type Bootstrap struct {
 	redeemed     map[string]bool // id_convite já usado
 	members      []*pb.PeerInfo  // malha atual (seed inicial + resgatados)
 	fingerprints map[string]*pb.HwFingerprint
+	badFP        map[string]bool // hash de fingerprint marcado como abusivo
 	nextIP       int // contador simples para PoC
 
 	// OnJoin é chamado após resgate bem-sucedido com o PeerInfo do
@@ -44,6 +46,7 @@ type state struct {
 	Redeemed     []string                      `json:"redeemed"`
 	NextIP       int                           `json:"next_ip"`
 	Fingerprints map[string]*pb.HwFingerprint  `json:"fingerprints"`
+	BadFP        map[string]bool               `json:"bad_fp"`
 }
 
 // NewBootstrapStateful é como NewBootstrapKey, mas carrega/salva o
@@ -54,6 +57,7 @@ func NewBootstrapStateful(seedMembers []*pb.PeerInfo, path string) (*Bootstrap, 
 		redeemed:     map[string]bool{},
 		members:      seedMembers,
 		fingerprints: map[string]*pb.HwFingerprint{},
+		badFP:        map[string]bool{},
 		nextIP:       0x100,
 		statePath:    path,
 	}
@@ -70,6 +74,9 @@ func NewBootstrapStateful(seedMembers []*pb.PeerInfo, path string) (*Bootstrap, 
 					b.redeemed[id] = true
 				}
 				b.fingerprints = st.Fingerprints
+				if st.BadFP != nil {
+					b.badFP = st.BadFP
+				}
 				if st.NextIP > 0 {
 					b.nextIP = st.NextIP
 				}
@@ -123,6 +130,7 @@ func (b *Bootstrap) persist() {
 		Redeemed:     redeemed,
 		NextIP:       b.nextIP,
 		Fingerprints: b.fingerprints,
+		BadFP:        b.badFP,
 	}
 	raw, err := json.Marshal(st)
 	if err != nil {
@@ -148,6 +156,7 @@ func NewBootstrapKey(seedMembers []*pb.PeerInfo) (*Bootstrap, handshake.DHKey, e
 		redeemed:     map[string]bool{},
 		members:      seedMembers,
 		fingerprints: map[string]*pb.HwFingerprint{},
+		badFP:        map[string]bool{},
 		nextIP:       0x100,
 	}, kp, nil
 }
@@ -209,8 +218,24 @@ func (b *Bootstrap) handle(c net.Conn) {
 	}
 }
 
-// validate aplica as regras do resgate (PoC: registro em memória,
-// sem honeypot — resposta graduada é stub).
+// honeypotResponse devolve um sucesso plausível para alvos de
+// honeypot: IP determinístico da faixa ::f000-::ffff (nunca roteia),
+// peers reais da malha — mas o membro não é registrado nem recebe
+// hot-add, então o túnel WG nunca estabelece.
+func (b *Bootstrap) honeypotResponse(req *pb.RedeemRequest) *pb.RedeemResponse {
+	sum := sha256.Sum256([]byte(req.IdConvite))
+	fakeIP := fmt.Sprintf("fd00:57ac::f%03x", sum[0])
+	peers := append([]*pb.PeerInfo(nil), b.members...)
+	return &pb.RedeemResponse{
+		IpFixo:          fakeIP,
+		ConfigWireguard: []byte("poc"),
+		PeersIniciais:   []string{"fd00:57ac::1"},
+		Peers:           peers,
+	}
+}
+
+// validate aplica as regras do resgate com resposta graduada
+// (docs/protocolo.md §4): bloqueio / honeypot / sucesso.
 // Retorna a resposta e, em caso de sucesso, o PeerInfo do novo membro.
 func (b *Bootstrap) validate(req *pb.RedeemRequest) (*pb.RedeemResponse, *pb.PeerInfo) {
 	// Valida assinatura + expiração do convite serializado.
@@ -225,9 +250,29 @@ func (b *Bootstrap) validate(req *pb.RedeemRequest) (*pb.RedeemResponse, *pb.Pee
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	if b.redeemed[req.IdConvite] {
-		// Reuso → resposta graduada (PoC: resposta vazia; honeypot futuro)
+	fpHash, isVM := "", false
+	if req.HwFingerprint != nil {
+		fpHash = req.HwFingerprint.Hash
+		isVM = len(req.HwFingerprint.VmEvidence) > 0
+	}
+
+	// Resposta graduada (docs/protocolo.md §4):
+	// - fingerprint reincidente de abuso → bloqueio (resposta vazia)
+	// - VM ou reuso de convite → honeypot: sucesso plausível, mas o
+	//   membro nunca entra na malha (túnel não fecha)
+	if fpHash != "" && b.badFP[fpHash] {
 		return &pb.RedeemResponse{}, nil
+	}
+	if isVM || b.redeemed[req.IdConvite] {
+		b.redeemed[req.IdConvite] = true // queima o convite também no honeypot
+		if fpHash != "" {
+			b.badFP[fpHash] = true
+		}
+		if req.HwFingerprint != nil {
+			b.fingerprints[req.IdConvite] = req.HwFingerprint
+		}
+		b.persist()
+		return b.honeypotResponse(req), nil
 	}
 
 	b.redeemed[req.IdConvite] = true
