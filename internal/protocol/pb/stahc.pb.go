@@ -810,7 +810,8 @@ type ChatMessage struct {
 	De            string                 `protobuf:"bytes,1,opt,name=de,proto3" json:"de,omitempty"`     // IP fixo fd00:57ac::X do remetente
 	Para          string                 `protobuf:"bytes,2,opt,name=para,proto3" json:"para,omitempty"` // IP fixo do destinatário
 	Texto         string                 `protobuf:"bytes,3,opt,name=texto,proto3" json:"texto,omitempty"`
-	Ts            int64                  `protobuf:"varint,4,opt,name=ts,proto3" json:"ts,omitempty"` // unix millis
+	Ts            int64                  `protobuf:"varint,4,opt,name=ts,proto3" json:"ts,omitempty"`                   // unix millis
+	MsgId         string                 `protobuf:"bytes,5,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"` // id único p/ dedup de reenvio (store-and-forward)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -871,6 +872,13 @@ func (x *ChatMessage) GetTs() int64 {
 		return x.Ts
 	}
 	return 0
+}
+
+func (x *ChatMessage) GetMsgId() string {
+	if x != nil {
+		return x.MsgId
+	}
+	return ""
 }
 
 // Asset content-addressed (relatorio §3.8). O asset vive em
@@ -1292,12 +1300,13 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\x04peer\x18\x01 \x01(\v2\x0f.stahc.PeerInfoR\x04peer\x12\x16\n" +
 	"\x06online\x18\x02 \x01(\bR\x06online\x12\x1b\n" +
 	"\tlast_seen\x18\x03 \x01(\x03R\blastSeen\x12\x16\n" +
-	"\x06assets\x18\x04 \x03(\tR\x06assets\"W\n" +
+	"\x06assets\x18\x04 \x03(\tR\x06assets\"n\n" +
 	"\vChatMessage\x12\x0e\n" +
 	"\x02de\x18\x01 \x01(\tR\x02de\x12\x12\n" +
 	"\x04para\x18\x02 \x01(\tR\x04para\x12\x14\n" +
 	"\x05texto\x18\x03 \x01(\tR\x05texto\x12\x0e\n" +
-	"\x02ts\x18\x04 \x01(\x03R\x02ts\"D\n" +
+	"\x02ts\x18\x04 \x01(\x03R\x02ts\x12\x15\n" +
+	"\x06msg_id\x18\x05 \x01(\tR\x05msgId\"D\n" +
 	"\n" +
 	"AssetOffer\x12\x12\n" +
 	"\x04hash\x18\x01 \x01(\tR\x04hash\x12\x12\n" +

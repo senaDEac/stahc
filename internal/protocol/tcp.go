@@ -76,7 +76,7 @@ func (c *Conn) Recv() (*pb.Envelope, error) {
 func (c *Conn) SendChat(de, para, texto string) error {
 	env, err := NewEnvelope(pb.MessageType_MSG_1TO1, protoVer, &pb.ChatMessage{
 		De: de, Para: para, Texto: texto, Ts: time.Now().UnixMilli(),
-	}, newMsgID())
+	}, NewMsgID())
 	if err != nil {
 		return err
 	}
@@ -128,8 +128,8 @@ func (fw *frameWriter) send(env *pb.Envelope) error {
 	return err
 }
 
-// newMsgID gera uuid para deduplicação (mesmo esquema do invite).
-func newMsgID() string {
+// NewMsgID gera uuid para deduplicação (mesmo esquema do invite).
+func NewMsgID() string {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return ""

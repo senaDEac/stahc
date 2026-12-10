@@ -38,6 +38,10 @@ type Server struct {
 	knownBlocks map[string]bool            // snapshot da blocklist no último sync (block/unblock)
 	signer      *crypto.Identity           // identidade Ed25519 (assina BLOCK_NOTICE)
 
+	outbox          map[string][]*pb.Envelope // MSG_1TO1 pendentes por ip_fixo (store-and-forward)
+	seenMsgs        map[string]bool           // msg_ids já entregues (dedup)
+	presenceTimeout time.Duration             // janela de online (3× heartbeat)
+
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
 
@@ -47,6 +51,8 @@ func NewServer(node *wg.Node, myIP string, port int, peersIniciais []*pb.PeerInf
 	s := &Server{
 		node: node, myIP: myIP, port: port,
 		peers:     map[string]*pb.PeerInfo{},
+		outbox:    map[string][]*pb.Envelope{},
+		seenMsgs:  map[string]bool{},
 		presence:  map[string]time.Time{},
 		online:    map[string]bool{},
 		offline:   map[string]time.Time{},
@@ -155,6 +161,9 @@ func (s *Server) handleConn(c *protocol.Conn) {
 			if err := protocol.DecodePayload(env, m); err == nil {
 				if s.blocked(m.De) {
 					continue
+				}
+				if s.seen(env.MsgId) {
+					continue // reenvio de store-and-forward — dedup
 				}
 				s.touch(m.De)
 				fmt.Fprintf(os.Stderr, "[%s] %s\n", m.De, m.Texto)
@@ -283,6 +292,9 @@ func (s *Server) setOnline(ipFixo string, online bool) {
 		s.offline[ipFixo] = time.Now()
 	}
 	s.mu.Unlock()
+	if online && (!seen || !prev) {
+		go s.flushOutbox(ipFixo) // peer voltou → entrega fila pendente
+	}
 	if (online && !seen) || (seen && prev != online) {
 		fmt.Fprintf(os.Stderr, "presença: %s %s\n", ipFixo, map[bool]string{true: "online", false: "offline"}[online])
 	}
@@ -296,6 +308,7 @@ func (s *Server) RunHeartbeat(interval time.Duration) {
 		return
 	}
 	timeout := 3 * interval
+	s.presenceTimeout = timeout
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	s.sendPresenceAll()
@@ -725,6 +738,88 @@ func (s *Server) addUnblockNotice(bn *pb.BlockNotice) {
 		if p.IpFixo != "" && p.IpFixo != bn.De {
 			go SendBlockNotice(bn, p.IpFixo, s.port)
 		}
+	}
+}
+
+// seen registra um msg_id; retorna true se já era conhecido (dedup).
+func (s *Server) seen(msgID string) bool {
+	if msgID == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seenMsgs[msgID] {
+		return true
+	}
+	s.seenMsgs[msgID] = true
+	if len(s.seenMsgs) > 8192 { // janela simples — PoC
+		s.seenMsgs = map[string]bool{}
+	}
+	return false
+}
+
+// SendChatTo entrega MSG_1TO1 ao peer. Se o peer está offline (ou o
+// envio falha), a mensagem entra na outbox e é entregue quando ele
+// voltar — store-and-forward no remetente (docs/protocolo.md §5).
+func (s *Server) SendChatTo(para, texto string) error {
+	m := &pb.ChatMessage{De: s.myIP, Para: para, Texto: texto, Ts: time.Now().UnixMilli()}
+	env, err := protocol.NewEnvelope(pb.MessageType_MSG_1TO1, 1, m, protocol.NewMsgID())
+	if err != nil {
+		return err
+	}
+	timeout := s.presenceTimeout
+	if timeout <= 0 {
+		timeout = 45 * time.Second
+	}
+	if s.Online(para, timeout) {
+		go func() {
+			if err := s.deliver(env, para); err != nil {
+				s.enqueue(para, env)
+				fmt.Fprintf(os.Stderr, "msg para %s enfileirada (offline): %v\n", para, err)
+			}
+		}()
+		return nil
+	}
+	s.enqueue(para, env)
+	return nil
+}
+
+// deliver tenta enviar um envelope a um peer.
+func (s *Server) deliver(env *pb.Envelope, peerIP string) error {
+	c, err := protocol.Dial(Addr(peerIP, s.port))
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.Send(env)
+}
+
+func (s *Server) enqueue(ip string, env *pb.Envelope) {
+	s.mu.Lock()
+	s.outbox[ip] = append(s.outbox[ip], env)
+	s.mu.Unlock()
+}
+
+// flushOutbox entrega a fila pendente de um peer (chamado quando ele
+// aparece online). Para no primeiro erro e reenfileira o restante.
+func (s *Server) flushOutbox(ip string) {
+	for {
+		s.mu.Lock()
+		q := s.outbox[ip]
+		if len(q) == 0 {
+			s.mu.Unlock()
+			return
+		}
+		env := q[0]
+		s.mu.Unlock()
+		if err := s.deliver(env, ip); err != nil {
+			return // continua offline — próxima transição online tenta de novo
+		}
+		s.mu.Lock()
+		if len(s.outbox[ip]) > 0 && s.outbox[ip][0] == env {
+			s.outbox[ip] = s.outbox[ip][1:]
+		}
+		s.mu.Unlock()
 	}
 }
 

@@ -377,7 +377,7 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 		srv.BroadcastAssets()
 	}()
 	if consoleTo != "" {
-		go consoleLoop(myIP, consoleTo, port, self)
+		go consoleLoop(myIP, consoleTo, port, srv.SendChatTo)
 	}
 	return srv.Serve(ln)
 }
@@ -1164,7 +1164,7 @@ func cmdRoster(args []string) error {
 // linha vira MSG_1TO1 para consoleTo; atividade de teclas envia
 // TYPING com throttle de 3s. Enter envia, Ctrl+C sai.
 // Requer TTY — sem TTY retorna sem fazer nada.
-func consoleLoop(myIP, to string, port int, self *pb.PeerInfo) {
+func consoleLoop(myIP, to string, port int, send func(para, texto string) error) {
 	if runtime.GOOS != "linux" {
 		return
 	}
@@ -1221,13 +1221,7 @@ func consoleLoop(myIP, to string, port int, self *pb.PeerInfo) {
 				line = line[:0]
 				fmt.Fprintf(os.Stderr, "\n> ")
 				go func() {
-					c, err := protocol.Dial(mesh.Addr(to, port))
-					if err != nil {
-						fmt.Fprintf(os.Stderr, "console: %v\n", err)
-						return
-					}
-					defer c.Close()
-					if err := c.SendChat(myIP, to, texto); err != nil {
+					if err := send(to, texto); err != nil {
 						fmt.Fprintf(os.Stderr, "console: %v\n", err)
 					}
 				}()
