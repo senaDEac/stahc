@@ -42,7 +42,7 @@ def save_geom():
             w, h = win.get_size()
         except Exception:
             continue
-        if w < 60 or h < 40 or x < 0 or y < 0:
+        if w < 60 or h < 40:
             continue
         cur[pid] = [x, y, w, h]
     if cur == last_geom:
@@ -101,7 +101,7 @@ def create(pid, pane):
     # restaura geometria salva desta pane (se houver)
     try:
         x, y, w, h = geom.get(pid, [])
-        if w >= 60 and h >= 40 and x >= 0 and y >= 0:
+        if w >= 60 and h >= 40:
             win.move(x, y)
             win.resize(w, h)
     except Exception:
