@@ -56,7 +56,9 @@ func RunChat(srv *mesh.Server, myIP string) {
 		}
 	}()
 	fmt.Fprintf(os.Stderr, "ui web em %s\n", url)
-	openBrowser(url)
+	if !openWebView(url) {
+		openBrowser(url)
+	}
 }
 
 // eventBus faz fan-out dos ChatEvent para os clientes SSE conectados.
@@ -433,9 +435,9 @@ func desktopSession() (name, uid, home string) {
 	return "", "", ""
 }
 
-// openBrowserAsUser roda xdg-open como o usuário do desktop, com o
-// ambiente de sessão (DISPLAY/XAUTHORITY/DBUS/XDG_RUNTIME_DIR).
-func openBrowserAsUser(username, uid, home, url string) {
+// desktopEnv monta o ambiente da sessão gráfica do usuário (DISPLAY,
+// XAUTHORITY, DBUS, XDG_RUNTIME_DIR, WAYLAND).
+func desktopEnv(uid, home string) []string {
 	display := os.Getenv("DISPLAY")
 	if display == "" {
 		display = ":0"
@@ -454,17 +456,25 @@ func openBrowserAsUser(username, uid, home, url string) {
 	if wd := os.Getenv("WAYLAND_DISPLAY"); wd != "" {
 		env = append(env, "WAYLAND_DISPLAY="+wd)
 	}
+	return env
+}
 
-	var cmd *exec.Cmd
+// asDesktopUser monta um *exec.Cmd que roda args... como o usuário da
+// sessão gráfica (runuser, com fallback p/ sudo -n).
+func asDesktopUser(username, uid, home string, args ...string) *exec.Cmd {
+	envArgs := append(desktopEnv(uid, home), args...)
 	if _, err := exec.LookPath("runuser"); err == nil {
-		args := append([]string{"-u", username, "--", "env"}, env...)
-		args = append(args, "xdg-open", url)
-		cmd = exec.Command("runuser", args...)
-	} else {
-		args := append([]string{"-n", "-u", username, "env"}, env...)
-		args = append(args, "xdg-open", url)
-		cmd = exec.Command("sudo", args...)
+		full := append([]string{"-u", username, "--", "env"}, envArgs...)
+		return exec.Command("runuser", full...)
 	}
+	full := append([]string{"-n", "-u", username, "env"}, envArgs...)
+	return exec.Command("sudo", full...)
+}
+
+// openBrowserAsUser roda xdg-open como o usuário do desktop, com o
+// ambiente de sessão (DISPLAY/XAUTHORITY/DBUS/XDG_RUNTIME_DIR).
+func openBrowserAsUser(username, uid, home, url string) {
+	cmd := asDesktopUser(username, uid, home, "xdg-open", url)
 	go func() {
 		if err := cmd.Run(); err != nil {
 			fmt.Fprintf(os.Stderr, "ui web: abrir navegador como %s: %v\n", username, err)
