@@ -46,7 +46,7 @@ def save_geom():
             continue
         cur[pid] = [x, y, w, h]
     if cur == last_geom:
-        return
+        return True
     last_geom = cur
     # panes fechadas mantêm a última geometria conhecida (reabrem
     # onde estavam); as abertas sobrescrevem a cada tick
@@ -56,6 +56,7 @@ def save_geom():
             json.dump(geom, f)
     except Exception:
         pass
+    return True
 
 
 def http(path, obj=None):
