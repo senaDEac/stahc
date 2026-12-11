@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 36">
+  <defs>
+    <linearGradient id="santaCoat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f54b3b"/>
+      <stop offset="100%" stop-color="#9e1408"/>
+    </linearGradient>
+  </defs>
+  <path d="M 7 32 C 7 21, 27 21, 27 32 Z" fill="url(#santaCoat)" stroke="#6e0d05" stroke-width="1.1"/>
+  <rect x="15.5" y="22" width="3" height="10" fill="#ffffff"/>
+  <circle cx="17" cy="14" r="6.2" fill="#fbd2b4" stroke="#9c6f52" stroke-width="1"/>
+  <path d="M 10.5 14 C 10.5 22, 23.5 22, 23.5 14 C 21 16.5, 13 16.5, 10.5 14 Z" fill="#ffffff" stroke="#b8c4d0" stroke-width="0.9"/>
+  <path d="M 10.5 11 C 11 4, 23 4, 24.5 11 Z" fill="#d92616" stroke="#7a0e05" stroke-width="1"/>
+  <rect x="10" y="9.5" width="14" height="3.2" rx="1.5" fill="#ffffff" stroke="#b8c4d0" stroke-width="0.8"/>
+  <circle cx="25.5" cy="11" r="2.2" fill="#ffffff" stroke="#b8c4d0" stroke-width="0.8"/>
+</svg>

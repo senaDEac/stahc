@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 34">
+  <defs>
+    <radialGradient id="msnRedHead" cx="35%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#ff998a"/>
+      <stop offset="45%" stop-color="#d62818"/>
+      <stop offset="100%" stop-color="#7a0d04"/>
+    </radialGradient>
+    <linearGradient id="msnRedBody" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f24938"/>
+      <stop offset="55%" stop-color="#b81b0e"/>
+      <stop offset="100%" stop-color="#6b0902"/>
+    </linearGradient>
+  </defs>
+  <path d="M 6 29 C 6 20, 26 20, 26 29 C 26 31.5, 6 31.5, 6 29 Z" fill="url(#msnRedBody)" stroke="#5c0802" stroke-width="1.2"/>
+  <ellipse cx="16" cy="23.5" rx="6" ry="2.2" fill="#ffffff" opacity="0.28"/>
+  <circle cx="16" cy="11.5" r="7" fill="url(#msnRedHead)" stroke="#5c0802" stroke-width="1.2"/>
+  <ellipse cx="14.2" cy="9" rx="3" ry="1.8" fill="#ffffff" opacity="0.55"/>
+</svg>

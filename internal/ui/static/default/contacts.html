@@ -6,17 +6,119 @@
 <title>stahc</title>
 <link rel="stylesheet" href="/assets/css/style.css">
 </head>
-<body>
-<div id="side">
-  <div class="brand">stahc</div>
-  <div class="side-actions">
-    <button id="btn-add-contact" type="button">+ Contato</button>
-    <button id="btn-join-group" type="button">+ Grupo</button>
+<body class="contacts-ui">
+<div class="wlm-window" id="wlmApp">
+  <div class="wlm-menubar">
+    <div class="wlm-menu-item">Arquivo</div>
+    <div class="wlm-menu-item">Contatos</div>
+    <div class="wlm-menu-item">Ações</div>
+    <div class="wlm-menu-item">Ferramentas</div>
+    <div class="wlm-menu-item">?</div>
   </div>
-  <div id="contact-list"></div>
-  <div class="side-label">Chats abertos</div>
-  <div id="open-chats"></div>
-  <div id="me" class="me"></div>
+
+  <div class="wlm-inner-frame">
+    <div class="wlm-header">
+      <div class="avatar-frame">
+        <div class="avatar-inner">
+          <img src="/assets/imgs/icons/avatar-me.svg" width="68" height="68" alt="eu">
+        </div>
+      </div>
+      <div class="user-details">
+        <div class="user-top-row">
+          <div>
+            <h1 class="user-name" id="me-name">stahc</h1>
+            <div class="user-psm" id="me-psm" title="Clique para editar">
+              <span id="me-psm-text">online na malha stahc</span>
+              <img src="/assets/imgs/icons/sparkles.svg" width="16" height="16" alt="">
+            </div>
+          </div>
+          <div class="offline-pill" id="statusPill" title="Status">
+            <span id="statusPillText">Disponível</span>
+            <span class="caret-down" id="statusPillCaret"></span>
+          </div>
+        </div>
+        <div class="status-dd-wrapper">
+          <button class="status-dropdown-btn" id="statusDropdownBtn" type="button">
+            <span class="status-left">
+              <img id="currentStatusIcon" src="/assets/imgs/icons/status-online.svg" width="16" height="16" alt="">
+              <span id="currentStatusLabel">Disponível</span>
+            </span>
+            <span class="caret-down"></span>
+          </button>
+          <div class="status-menu" id="statusMenu">
+            <div class="status-option" data-status="Disponível" data-icon="status-online">Disponível</div>
+            <div class="status-option" data-status="Ocupado" data-icon="status-busy">Ocupado</div>
+            <div class="status-option" data-status="Ausente" data-icon="status-away">Ausente</div>
+            <div class="status-option" data-status="Invisível" data-icon="status-invisible">Invisível</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="friends-header-bar" id="toggleFriends">
+      <span class="minus-box" id="friendsMinus">-</span>
+      <span id="friendsLabel">Contatos</span>
+    </div>
+
+    <div class="wlm-body">
+      <div class="left-tabs-rail">
+        <div class="tab-slot active" title="Contatos">
+          <img src="/assets/imgs/icons/tab-contacts.svg" width="28" height="30" alt="">
+        </div>
+        <div class="tab-slot" title="Natal">
+          <img src="/assets/imgs/icons/tab-santa.svg" width="30" height="32" alt="">
+        </div>
+        <div class="tab-slot" title="Xbox Live">
+          <img src="/assets/imgs/icons/tab-xbox.svg" width="30" height="30" alt="">
+        </div>
+        <div class="tab-slot" title="Jogos">
+          <img src="/assets/imgs/icons/tab-xbox.svg" width="30" height="30" alt="">
+        </div>
+        <div class="tab-slot" title="Favoritos">
+          <img src="/assets/imgs/icons/tab-favorites.svg" width="30" height="32" alt="">
+        </div>
+        <div class="tab-slot" title="Privacidade">
+          <img src="/assets/imgs/icons/tab-lock.svg" width="30" height="32" alt="">
+        </div>
+        <img class="rail-bottom-chevron" src="/assets/imgs/icons/rail-chevron.svg" width="34" height="16" alt="">
+      </div>
+
+      <div class="contacts-pane">
+        <div class="add-contact-bar" id="addContactBtn">
+          <img src="/assets/imgs/icons/add-contact.svg" width="18" height="18" alt="">
+          <span>Adicionar contato</span>
+        </div>
+        <div class="contact-list-scroll" id="contactListContainer"></div>
+      </div>
+
+      <div class="wlm-scrollbar">
+        <div class="scroll-btn" id="scrollUpBtn" title="Subir">
+          <img src="/assets/imgs/icons/arrow-up.svg" width="8" height="6" alt="">
+        </div>
+        <div class="scroll-track">
+          <div class="scroll-thumb" id="scrollThumb">
+            <span class="scroll-grip"></span>
+            <span class="scroll-grip"></span>
+            <span class="scroll-grip"></span>
+            <span class="scroll-grip"></span>
+          </div>
+        </div>
+        <div class="scroll-btn" id="scrollDownBtn" title="Descer">
+          <img src="/assets/imgs/icons/arrow-down.svg" width="8" height="6" alt="">
+        </div>
+      </div>
+    </div>
+
+    <div class="wlm-footer">
+      <textarea class="recados-box" id="recados" placeholder="Recados" maxlength="120"></textarea>
+      <div class="search-input-wrap">
+        <input type="text" id="contactSearchInput" placeholder="Pesquisar contato…">
+        <button class="search-icon-btn" id="searchBtn" type="button" title="Pesquisar">
+          <img src="/assets/imgs/icons/search.svg" width="17" height="17" alt="">
+        </button>
+      </div>
+    </div>
+  </div>
 </div>
 <script src="/assets/js/contacts.js"></script>
 </body>

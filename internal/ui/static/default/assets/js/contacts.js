@@ -1,6 +1,7 @@
 const $ = (s) => document.querySelector(s);
 
 const state = { me: null, contacts: [], groups: [], panes: {} };
+const collapsed = new Set();
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({
@@ -23,46 +24,131 @@ const post = (path, body) =>
     body: JSON.stringify(body),
   });
 
-function renderContacts() {
-  let html = '';
-  for (const g of state.groups) {
-    html += `<div class="conv-item" data-with="grupo:${esc(g)}">
-      <span class="dot group"></span><span class="conv-name">${esc(g)}</span></div>`;
-  }
-  for (const c of state.contacts) {
-    html += `<div class="conv-item" data-with="${esc(c.ip)}">
-      <span class="dot ${c.online ? 'on' : 'off'}"></span>
-      <span class="conv-name">${esc(c.name)}</span></div>`;
-  }
-  $('#contact-list').innerHTML = html;
-  $('#contact-list').querySelectorAll('.conv-item').forEach((el) => {
-    el.onclick = () => openChat(el.dataset.with);
-  });
+const ICONS = '/assets/imgs/icons/';
+const avatar = (icon) =>
+  `<div class="contact-icon-wrap"><img src="${ICONS}${icon}.svg" width="18" height="18" alt=""></div>`;
+
+function sectionHTML(key, title, count, itemsHTML) {
+  const isCollapsed = collapsed.has(key);
+  return `<div class="wlm-section" data-key="${esc(key)}">
+    <div class="group-header" data-key="${esc(key)}">
+      <span class="minus-box">${isCollapsed ? '+' : '-'}</span>
+      <span>${esc(title)}${count != null ? ` (${count})` : ''}</span>
+    </div>
+    <div class="wlm-section-items"${isCollapsed ? ' style="display:none"' : ''}>${itemsHTML}</div>
+  </div>`;
 }
 
-function renderOpen() {
-  const ids = Object.keys(state.panes).filter((k) => k.startsWith('chat:'));
-  const box = $('#open-chats');
-  if (!ids.length) {
-    box.innerHTML = '<div class="empty">nenhum chat aberto</div>';
-    return;
+function contactRowHTML(c) {
+  const icon = c.online ? 'avatar-online' : 'avatar-offline';
+  const tag = c.online ? '' : '<span class="contact-status-tag"> (Offline)</span>';
+  const search = `${c.name} ${c.ip}`.toLowerCase();
+  return `<div class="contact-row" data-with="${esc(c.ip)}" data-search="${esc(search)}">
+    ${avatar(icon)}
+    <div class="contact-text">
+      <span class="contact-name">${esc(c.name)}</span>${tag}
+      <span class="contact-msg"> ${esc(shortIP(c.ip))}</span>
+    </div>
+  </div>`;
+}
+
+function groupRowHTML(name) {
+  const search = `grupo ${name}`.toLowerCase();
+  return `<div class="contact-row" data-with="grupo:${esc(name)}" data-search="${esc(search)}">
+    ${avatar('avatar-group')}
+    <div class="contact-text">
+      <span class="contact-name">${esc(name)}</span>
+      <span class="contact-msg"> conversa em grupo</span>
+    </div>
+  </div>`;
+}
+
+function paneRowHTML(withV, title) {
+  const search = `${title || ''} ${withV}`.toLowerCase();
+  return `<div class="contact-row" data-with="${esc(withV)}" data-search="${esc(search)}">
+    ${avatar('avatar-online')}
+    <div class="contact-text">
+      <span class="contact-name">${esc(title || withV)}</span>
+      <span class="contact-msg"> chat aberto</span>
+      <button class="mini-close" data-close="${esc(withV)}" type="button" title="Fechar chat">×</button>
+    </div>
+  </div>`;
+}
+
+function renderList() {
+  const online = state.contacts.filter((c) => c.online).length;
+  let html = '';
+
+  html += sectionHTML('c:contatos', 'Contatos', `${online}/${state.contacts.length}`,
+    state.contacts.map(contactRowHTML).join('') ||
+    '<div class="contact-row contact-empty">nenhum contato</div>');
+
+  for (const g of state.groups) {
+    html += sectionHTML('g:' + g, g, null, groupRowHTML(g));
   }
-  box.innerHTML = ids.map((id) => {
-    const p = state.panes[id];
-    const withV = id.slice(5);
-    return `<div class="conv-item open-chat" data-with="${esc(withV)}">
-      <span class="dot on"></span>
-      <span class="conv-name">${esc(p.title || withV)}</span>
-      <button class="mini-close" data-close="${esc(withV)}" type="button">×</button></div>`;
-  }).join('');
+
+  const paneIds = Object.keys(state.panes).filter((k) => k.startsWith('chat:'));
+  if (paneIds.length) {
+    const items = paneIds.map((id) => {
+      const p = state.panes[id];
+      return paneRowHTML(id.slice(5), p.title);
+    }).join('');
+    html += sectionHTML('o:chats', 'Chats abertos', paneIds.length, items);
+  }
+
+  $('#contactListContainer').innerHTML = html;
+  $('#friendsLabel').textContent = `Contatos (${state.contacts.length})`;
+  bindItems();
+  applyFilter();
+}
+
+function bindItems() {
+  const box = $('#contactListContainer');
+  box.querySelectorAll('.group-header').forEach((h) => {
+    h.onclick = () => {
+      const sec = h.closest('.wlm-section');
+      const items = sec.querySelector('.wlm-section-items');
+      const minus = h.querySelector('.minus-box');
+      const key = sec.dataset.key;
+      if (items.style.display === 'none') {
+        items.style.display = '';
+        collapsed.delete(key);
+        minus.textContent = '-';
+      } else {
+        items.style.display = 'none';
+        collapsed.add(key);
+        minus.textContent = '+';
+      }
+    };
+  });
+  box.querySelectorAll('.contact-row').forEach((el) => {
+    el.onclick = (e) => {
+      if (e.target.closest('.mini-close')) return;
+      box.querySelectorAll('.contact-row').forEach((r) => r.classList.remove('selected'));
+      el.classList.add('selected');
+      openChat(el.dataset.with);
+    };
+  });
   box.querySelectorAll('.mini-close').forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();
       closeChat(b.dataset.close);
     };
   });
-  box.querySelectorAll('.open-chat').forEach((el) => {
-    el.onclick = () => openChat(el.dataset.with);
+}
+
+function applyFilter() {
+  const term = ($('#contactSearchInput').value || '').toLowerCase().trim();
+  $('#contactListContainer').querySelectorAll('.wlm-section').forEach((sec) => {
+    let visible = 0;
+    sec.querySelectorAll('.contact-row').forEach((el) => {
+      const show = !term || (el.dataset.search || '').includes(term);
+      el.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+    const empty = sec.querySelector('.contact-empty');
+    if (empty) empty.style.display = term ? 'none' : '';
+    sec.style.display = visible || (!term && empty) ? '' : 'none';
   });
 }
 
@@ -72,8 +158,8 @@ async function loadState() {
     state.me = st.my_ip;
     state.contacts = st.contacts || [];
     state.groups = st.groups || [];
-    $('#me').textContent = 'eu: ' + shortIP(state.me);
-    renderContacts();
+    $('#me-name').textContent = shortIP(state.me);
+    renderList();
   } catch (e) { console.error('state', e); }
 }
 
@@ -81,7 +167,7 @@ async function loadPanes() {
   try {
     const p = await api('/api/ui/panes');
     state.panes = p.panes || {};
-    renderOpen();
+    renderList();
   } catch (e) { console.error('panes', e); }
 }
 
@@ -115,8 +201,152 @@ async function joinGroup() {
   } catch (e) { alert('falha ao entrar no grupo: ' + e.message); }
 }
 
-$('#btn-add-contact').onclick = addContact;
-$('#btn-join-group').onclick = joinGroup;
+/* ===== status local (sem propagação — só visual) ===== */
+const STATUS_LIST = ['Disponível', 'Ocupado', 'Ausente', 'Invisível'];
+const STATUS_ICONS = {
+  'Disponível': 'status-online',
+  'Ocupado': 'status-busy',
+  'Ausente': 'status-away',
+  'Invisível': 'status-invisible',
+};
+function setStatus(label) {
+  $('#currentStatusLabel').textContent = label;
+  $('#statusPillText').textContent = label;
+  $('#currentStatusIcon').src = ICONS + STATUS_ICONS[label] + '.svg';
+  try { localStorage.setItem('stahc-status', label); } catch (e) {}
+}
+(function initStatus() {
+  let saved = 'Disponível';
+  try { saved = localStorage.getItem('stahc-status') || saved; } catch (e) {}
+  if (!STATUS_ICONS[saved]) saved = 'Disponível';
+  setStatus(saved);
+
+  const btn = $('#statusDropdownBtn');
+  const menu = $('#statusMenu');
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+  };
+  menu.querySelectorAll('.status-option').forEach((o) => {
+    o.onclick = () => {
+      setStatus(o.dataset.status);
+      menu.style.display = 'none';
+    };
+  });
+  $('#statusPill').onclick = (e) => {
+    e.stopPropagation();
+    menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+  };
+  document.addEventListener('click', () => { menu.style.display = 'none'; });
+})();
+
+/* ===== PSM editável (local) ===== */
+(function initPsm() {
+  const el = $('#me-psm-text');
+  try { el.textContent = localStorage.getItem('stahc-psm') || el.textContent; } catch (e) {}
+  $('#me-psm').onclick = () => {
+    const v = prompt('Recado pessoal:', el.textContent);
+    if (v === null) return;
+    el.textContent = v;
+    try { localStorage.setItem('stahc-psm', v); } catch (e) {}
+  };
+})();
+
+/* ===== recados (local) ===== */
+(function initRecados() {
+  const box = $('#recados');
+  try { box.value = localStorage.getItem('stahc-recado') || ''; } catch (e) {}
+  box.addEventListener('input', () => {
+    try { localStorage.setItem('stahc-recado', box.value); } catch (e) {}
+  });
+})();
+
+/* ===== colapso da barra Amigos ===== */
+(function initFriendsToggle() {
+  const body = $('.wlm-body');
+  $('#toggleFriends').onclick = () => {
+    const hidden = body.style.display === 'none';
+    body.style.display = hidden ? '' : 'none';
+    $('#friendsMinus').textContent = hidden ? '-' : '+';
+  };
+})();
+
+/* ===== abas laterais (visual) ===== */
+(function initTabs() {
+  document.querySelectorAll('.tab-slot').forEach((t) => {
+    t.onclick = () => {
+      document.querySelectorAll('.tab-slot').forEach((x) => x.classList.remove('active'));
+      t.classList.add('active');
+    };
+  });
+})();
+
+/* ===== menubar ===== */
+(function initMenu() {
+  document.querySelectorAll('.wlm-menu-item').forEach((m) => {
+    m.onclick = () => {
+      if (m.textContent === 'Contatos') addContact();
+    };
+  });
+})();
+
+/* ===== scrollbar ===== */
+(function initScrollbar() {
+  const list = $('#contactListContainer');
+  const thumb = $('#scrollThumb');
+  const track = thumb.parentElement;
+
+  function update() {
+    const { scrollTop, scrollHeight, clientHeight } = list;
+    const trackH = track.clientHeight;
+    if (scrollHeight <= clientHeight) {
+      thumb.style.display = 'none';
+      return;
+    }
+    thumb.style.display = '';
+    const thumbH = Math.max(30, trackH * clientHeight / scrollHeight);
+    const maxTop = trackH - thumbH;
+    const ratio = scrollTop / (scrollHeight - clientHeight);
+    thumb.style.height = thumbH + 'px';
+    thumb.style.top = (maxTop * ratio) + 'px';
+  }
+
+  list.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+
+  $('#scrollUpBtn').onclick = () => list.scrollBy({ top: -40, behavior: 'smooth' });
+  $('#scrollDownBtn').onclick = () => list.scrollBy({ top: 40, behavior: 'smooth' });
+
+  let dragging = false, startY = 0, startScroll = 0;
+  thumb.addEventListener('mousedown', (e) => {
+    dragging = true; startY = e.clientY; startScroll = list.scrollTop;
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const trackH = track.clientHeight;
+    const maxScroll = list.scrollHeight - list.clientHeight;
+    const maxThumb = trackH - thumb.clientHeight;
+    if (maxThumb <= 0 || maxScroll <= 0) return;
+    list.scrollTop = startScroll + (e.clientY - startY) * (maxScroll / maxThumb);
+  });
+  document.addEventListener('mouseup', () => { dragging = false; });
+
+  track.addEventListener('mousedown', (e) => {
+    if (thumb.contains(e.target)) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = (e.clientY - rect.top - thumb.clientHeight / 2) / (rect.height - thumb.clientHeight);
+    list.scrollTop = ratio * (list.scrollHeight - list.clientHeight);
+  });
+
+  update();
+  setTimeout(update, 300);
+})();
+
+/* ===== ações ===== */
+$('#addContactBtn').onclick = addContact;
+$('#contactSearchInput').addEventListener('input', applyFilter);
+$('#searchBtn').onclick = () => $('#contactSearchInput').focus();
 
 loadState();
 loadPanes();
