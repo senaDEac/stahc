@@ -4,6 +4,7 @@
 # + um chat por conversa). Fechar uma janela avisa POST /api/ui/closed.
 # O processo é do usuário da sessão; o nó segue headless se ele morrer.
 import json
+import os
 import sys
 import urllib.request
 
@@ -16,6 +17,45 @@ from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
 api = sys.argv[1].rstrip("/")
 wins = {}   # id -> Gtk.Window
 order = 0   # cascata de posição
+
+# geometria persistente por janela (mesmo esquema do sfrega:
+# ~/.config/<app>/webview.geom — aqui um JSON por pane em
+# ~/.config/stahc/shell.geom.json, gravado a cada ~1s quando muda)
+state_dir = os.path.join(os.path.expanduser("~"), ".config", "stahc")
+geom_path = os.path.join(state_dir, "shell.geom.json")
+geom = {}
+try:
+    os.makedirs(state_dir, exist_ok=True)
+    with open(geom_path) as f:
+        geom = json.load(f)
+except Exception:
+    pass
+last_geom = {}
+
+
+def save_geom():
+    global last_geom
+    cur = {}
+    for pid, win in list(wins.items()):
+        try:
+            x, y = win.get_position()
+            w, h = win.get_size()
+        except Exception:
+            continue
+        if w < 60 or h < 40 or x < 0 or y < 0:
+            continue
+        cur[pid] = [x, y, w, h]
+    if cur == last_geom:
+        return
+    last_geom = cur
+    # panes fechadas mantêm a última geometria conhecida (reabrem
+    # onde estavam); as abertas sobrescrevem a cada tick
+    geom.update(cur)
+    try:
+        with open(geom_path, "w") as f:
+            json.dump(geom, f)
+    except Exception:
+        pass
 
 
 def http(path, obj=None):
@@ -57,6 +97,14 @@ def create(pid, pane):
     win.connect("destroy", on_destroy(pid))
     wins[pid] = win
     win.show_all()
+    # restaura geometria salva desta pane (se houver)
+    try:
+        x, y, w, h = geom.get(pid, [])
+        if w >= 60 and h >= 40 and x >= 0 and y >= 0:
+            win.move(x, y)
+            win.resize(w, h)
+    except Exception:
+        pass
 
 
 fails = 0
@@ -92,5 +140,6 @@ def sync():
 
 
 GLib.timeout_add(400, sync)
+GLib.timeout_add(1000, save_geom)
 sync()
 Gtk.main()
