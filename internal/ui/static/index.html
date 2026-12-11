@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>stahc Messenger</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="brand">stahc</div>
+    <div class="side-actions">
+      <button id="btn-add-contact" type="button">+ Contato</button>
+      <button id="btn-join-group" type="button">+ Grupo</button>
+    </div>
+    <div id="contact-list"></div>
+  </aside>
+  <main id="main">
+    <header id="conv-header">
+      <span id="conv-title">stahc Messenger</span>
+      <span id="conv-status"></span>
+      <span class="spacer"></span>
+      <button id="btn-leave-group" class="hidden" type="button">Sair do grupo</button>
+    </header>
+    <div id="messages"></div>
+    <div id="typing"></div>
+    <div id="composer" class="hidden">
+      <textarea id="input" rows="2" placeholder="mensagem…"></textarea>
+      <button id="send" type="button">Enviar</button>
+    </div>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

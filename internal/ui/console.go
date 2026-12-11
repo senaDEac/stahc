@@ -1,5 +1,4 @@
-// Package ui contém a interface de console mínima (fase 1).
-// A UI definitiva estilo MSN está pendente de decisão (Fyne vs Wails).
+// Package ui contém as interfaces do nó: console mínimo e UI web local.
 package ui
 
 import (

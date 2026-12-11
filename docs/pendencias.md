@@ -63,11 +63,12 @@ Provavelmente se resolve junto com o item 2.
 
 ## 6. Notificação apenas com janela desfocada/minimizada
 
-**Estado**: `a.SendNotification` dispara a cada mensagem — Fyne não
-expõe API de foco de janela.
+**Estado**: a UI web chama `Notification` a cada mensagem recebida —
+browsers não expõem foco de aba/janela de forma confiável e a permissão
+é do usuário.
 
-**Gatilho**: fyne adicionar API de foco, ou aceitarmos hack X11/EWMH.
-Alternativa simples: config `notify_always` true/false no nó.
+**Gatilho**: precisar de comportamento mais fiel (ex.: service worker,
+focus/visibility API por navegador, ou config `notify_always`).
 
 ## 7. UX do chat
 
