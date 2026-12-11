@@ -724,3 +724,52 @@ body {
   justify-content: center;
   cursor: pointer;
 }
+
+
+/* html encosta nas bordas da janela mantendo a borda/vidro intactos */
+body.contacts-ui { height: 100vh; overflow: hidden; margin: 0; }
+body.contacts-ui .wlm-window {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+body.contacts-ui .wlm-inner-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+body.contacts-ui .wlm-body { flex: 1; height: auto; min-height: 0; }
+
+/* borda glass 70% transparente ao redor do conteúdo */
+body.contacts-ui .wlm-window {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(170, 205, 240, 0.10) 50%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 14px rgba(140, 190, 235, 0.12);
+}
+body.contacts-ui .wlm-window::before { opacity: 0.5; }
+
+/* página sem fundo próprio — a janela ARGB deixa o desktop aparecer
+   através da faixa glass da borda; o conteúdo interno segue opaco */
+html:has(body.contacts-ui), body.contacts-ui { background: transparent; }
+
+/* menubar legível: fundo próprio opaco sobre o vidro transparente */
+body.contacts-ui .wlm-menubar {
+  background: linear-gradient(
+    180deg,
+    rgba(228, 242, 253, 0.95) 0%,
+    rgba(198, 222, 244, 0.95) 100%
+  );
+  border-radius: 4px;
+  margin: 2px 2px 0 2px;
+  padding: 4px 8px 5px 8px;
+}

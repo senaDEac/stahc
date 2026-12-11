@@ -11,8 +11,9 @@ import urllib.request
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("WebKit2", "4.1")
-from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 
 api = sys.argv[1].rstrip("/")
 wins = {}   # id -> Gtk.Window
@@ -86,11 +87,18 @@ def on_destroy(pid):
 def create(pid, pane):
     global order
     win = Gtk.Window(title=pane.get("title") or "stahc")
+    # janela ARGB transparente: sem o visual RGBA explícito o muffin
+    # ignora o alpha e a janela fica sólida/preta
+    if vis := win.get_screen().get_rgba_visual():
+        win.set_visual(vis)
+    win.set_app_paintable(True)
+    win.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(0, 0, 0, 0))
     win.set_default_size(920, 640)
     off = (order % 6) * 28
     win.move(80 + off, 60 + off)
     order += 1
     web = WebKit2.WebView()
+    web.set_background_color(Gdk.RGBA(0, 0, 0, 0))
     win.add(web)
     url = pane.get("url", "")
     if url:
