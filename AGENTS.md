@@ -117,6 +117,7 @@ Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir n�
 
 - Antes de qualquer `restart`/`stop`/`start` de nó stahc, enviar aviso ao outro lado (`devin -p` via SSH) e aguardar OK.
 - Nunca rodar o mesmo nó a partir de diretórios diferentes (`stahc.new`, `stahc-v011`, `/tmp/stahc`) — usar sempre `/home/Dados/projetos/stahc`.
+- **Sempre que lançar/reiniciar o stahc, fazer nos dois lados**: vine (`join` stahc3) e unoserver (`seed` stahc0) — nunca só um.
 - Após qualquer mudança de nó, relatar no canal de sincronia: qual nó, ação, resultado.
 
 ### Checklist rápido de diagnóstico

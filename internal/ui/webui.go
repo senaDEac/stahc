@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	osuser "os/user"
@@ -36,7 +37,8 @@ func RunChat(srv *mesh.Server, myIP string) {
 	}
 
 	mux := http.NewServeMux()
-	registerAPI(mux, srv, bus, myIP)
+	pm := newPaneManager()
+	registerAPI(mux, srv, bus, myIP, pm)
 	mux.Handle("/", http.FileServer(http.FS(staticFS)))
 
 	addr := os.Getenv("STAHC_WEB_ADDR")
@@ -48,16 +50,17 @@ func RunChat(srv *mesh.Server, myIP string) {
 		fmt.Fprintf(os.Stderr, "ui web: listen %s: %v\n", addr, err)
 		return
 	}
-	url := "http://" + ln.Addr().String()
+	base := "http://" + ln.Addr().String()
+	pm.open("contacts", base+"/contacts.html", "stahc")
 	httpSrv := &http.Server{Handler: mux}
 	go func() {
 		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			fmt.Fprintf(os.Stderr, "ui web: %v\n", err)
 		}
 	}()
-	fmt.Fprintf(os.Stderr, "ui web em %s\n", url)
-	if !openWebView(url) {
-		openBrowser(url)
+	fmt.Fprintf(os.Stderr, "ui web em %s\n", base)
+	if !startShell(base) {
+		openBrowser(base + "/")
 	}
 }
 
@@ -161,7 +164,64 @@ func badRequest(w http.ResponseWriter, msg string) {
 	writeJSON(w, http.StatusBadRequest, map[string]string{"erro": msg})
 }
 
-func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP string) {
+// uiPane é uma janela webview desejada: URL da página + título.
+type uiPane struct {
+	URL   string `json:"url"`
+	Title string `json:"title"`
+}
+
+// paneManager guarda as janelas webview desejadas (contatos + um
+// chat por conversa). O shell GTK consulta /api/ui/panes e sincroniza
+// as janelas; /api/ui/closed remove o pane quando a janela é fechada.
+type paneManager struct {
+	mu    sync.Mutex
+	panes map[string]uiPane
+}
+
+func newPaneManager() *paneManager {
+	return &paneManager{panes: map[string]uiPane{}}
+}
+
+func (m *paneManager) list() map[string]uiPane {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]uiPane, len(m.panes))
+	for k, v := range m.panes {
+		out[k] = v
+	}
+	return out
+}
+
+func (m *paneManager) open(id, pageURL, title string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.panes[id] = uiPane{URL: pageURL, Title: title}
+}
+
+func (m *paneManager) close(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.panes, id)
+}
+
+// paneTitle resolve o título da janela de chat a partir do "with"
+// (ip de contato ou "grupo:<nome>").
+func paneTitle(srv *mesh.Server, with string) string {
+	if strings.HasPrefix(with, "grupo:") {
+		return strings.TrimPrefix(with, "grupo:")
+	}
+	for _, e := range srv.Contacts() {
+		if contactIP(e) == with {
+			if n := contactName(e); n != "" {
+				return n
+			}
+			break
+		}
+	}
+	return displayIP(with)
+}
+
+func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP string, pm *paneManager) {
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -335,6 +395,85 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			return
 		}
 		srv.LeaveGroup(strings.TrimSpace(req.Name))
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+
+	mux.HandleFunc("/api/ui/panes", func(w http.ResponseWriter, r *http.Request) {
+		if pm == nil || r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"panes": pm.list()})
+	})
+
+	mux.HandleFunc("/api/ui/open", func(w http.ResponseWriter, r *http.Request) {
+		if pm == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			With string `json:"with"`
+		}
+		if err := readJSON(r, &req); err != nil {
+			badRequest(w, "json inválido")
+			return
+		}
+		with := strings.TrimSpace(req.With)
+		if with == "" {
+			badRequest(w, "with vazio")
+			return
+		}
+		base := "http://" + r.Host
+		pm.open("chat:"+with, base+"/chat.html?with="+url.QueryEscape(with), paneTitle(srv, with))
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+
+	mux.HandleFunc("/api/ui/close", func(w http.ResponseWriter, r *http.Request) {
+		if pm == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			With string `json:"with"`
+		}
+		if err := readJSON(r, &req); err != nil {
+			badRequest(w, "json inválido")
+			return
+		}
+		pm.close("chat:" + strings.TrimSpace(req.With))
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+
+	mux.HandleFunc("/api/ui/closed", func(w http.ResponseWriter, r *http.Request) {
+		if pm == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			ID string `json:"id"`
+		}
+		if err := readJSON(r, &req); err != nil {
+			badRequest(w, "json inválido")
+			return
+		}
+		// a janela de contatos é persistente: fechá-la não remove o
+		// pane — o shell a recria no próximo sync (ela é a porta de
+		// entrada p/ abrir chats)
+		if req.ID != "contacts" {
+			pm.close(req.ID)
+		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 

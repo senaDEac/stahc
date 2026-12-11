@@ -2,6 +2,6 @@
 
 package ui
 
-// openWebView só existe no Linux desktop (GTK3/WebKit2 via python).
+// startShell só existe no Linux desktop (GTK3/WebKit2 via python3).
 // Nos demais alvos retorna false e o chamador usa o fallback.
-func openWebView(string) bool { return false }
+func startShell(string) bool { return false }

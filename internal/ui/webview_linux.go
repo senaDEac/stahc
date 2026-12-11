@@ -11,12 +11,13 @@ import (
 	"sync"
 )
 
-// Janela webview da UI local: GTK3 + WebKit2 via python3 (mesma
-// abordagem do sfrega p/ IPTV). O nó continua headless — fechar a
-// janela não derruba o processo.
+// Shell de janelas da UI: um processo GTK3+WebKit2 (python3) que
+// sincroniza as janelas com /api/ui/panes — uma janela de contatos e
+// uma janela flutuante por chat, como a janela Video do sfrega.
+// Fechar uma janela faz o shell avisar /api/ui/closed.
 
-//go:embed webview.py
-var webviewPY string
+//go:embed shell.py
+var shellPY string
 
 var wvCheck struct {
 	once sync.Once
@@ -35,33 +36,33 @@ func webviewAvailable() bool {
 	return wvCheck.ok
 }
 
-// openWebView sobe a janela webview apontando para a UI local.
-// Retorna false quando não há python3/GTK/WebKit — o chamador cai
-// no fallback (abrir navegador).
-func openWebView(url string) bool {
+// startShell sobe o shell GTK apontando para a API local (apiBase,
+// ex.: http://127.0.0.1:38305). Retorna false sem python3/GTK/WebKit —
+// o chamador cai no fallback (abrir navegador).
+func startShell(apiBase string) bool {
 	if !webviewAvailable() {
 		return false
 	}
-	script := filepath.Join(os.TempDir(), fmt.Sprintf("stahc-webview-%d.py", os.Getuid()))
-	if err := os.WriteFile(script, []byte(webviewPY), 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "ui web: webview script: %v\n", err)
+	script := filepath.Join(os.TempDir(), fmt.Sprintf("stahc-shell-%d.py", os.Getuid()))
+	if err := os.WriteFile(script, []byte(shellPY), 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "ui web: shell script: %v\n", err)
 		return false
 	}
 	var cmd *exec.Cmd
 	if os.Geteuid() == 0 {
 		if name, uid, home := desktopSession(); name != "" {
-			cmd = asDesktopUser(name, uid, home, "python3", script, url)
+			cmd = asDesktopUser(name, uid, home, "python3", script, apiBase)
 		}
 	}
 	if cmd == nil {
-		cmd = exec.Command("python3", script, url)
+		cmd = exec.Command("python3", script, apiBase)
 	}
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 	if err := cmd.Start(); err != nil {
 		return false
 	}
-	fmt.Fprintf(os.Stderr, "ui webview: %s\n", url)
+	fmt.Fprintf(os.Stderr, "ui shell: %s\n", apiBase)
 	go func() { _ = cmd.Wait() }()
 	return true
 }

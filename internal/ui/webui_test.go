@@ -14,12 +14,13 @@ import (
 func testMux() *http.ServeMux {
 	srv := mesh.NewServer(nil, "fd00:57ac::1", 7777, nil)
 	mux := http.NewServeMux()
-	registerAPI(mux, srv, newEventBus(), "fd00:57ac::1")
+	registerAPI(mux, srv, newEventBus(), "fd00:57ac::1", nil)
 	return mux
 }
 
 func TestStaticEmbedded(t *testing.T) {
-	for _, name := range []string{"static/index.html", "static/app.js", "static/style.css"} {
+	for _, name := range []string{"static/index.html", "static/app.js", "static/style.css",
+		"static/contacts.html", "static/contacts.js", "static/chat.html", "static/chat.js"} {
 		if _, err := fs.ReadFile(webAssets, name); err != nil {
 			t.Fatalf("asset %s não embutido: %v", name, err)
 		}
