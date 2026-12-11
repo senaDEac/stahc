@@ -97,8 +97,9 @@ def create(pid, pane):
         web.load_uri(url)
     win.connect("destroy", on_destroy(pid))
     wins[pid] = win
-    win.show_all()
-    # restaura geometria salva desta pane (se houver)
+    # restaura geometria salva desta pane antes de mapear — depois do
+    # show_all o WM pode ignorar move/resize programatico (sfrega faz
+    # o mesmo: geometria aplicada antes do show)
     try:
         x, y, w, h = geom.get(pid, [])
         if w >= 60 and h >= 40:
@@ -106,6 +107,7 @@ def create(pid, pane):
             win.resize(w, h)
     except Exception:
         pass
+    win.show_all()
 
 
 fails = 0
