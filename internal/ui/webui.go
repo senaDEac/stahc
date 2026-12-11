@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	osuser "os/user"
 	"runtime"
 	"sort"
 	"strings"
@@ -381,7 +382,17 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 	})
 }
 
+// openBrowser abre a UI no navegador padrão. Quando o nó roda como root
+// (necessário p/ TUN), navegadores como Brave/Firefox recusam abrir na
+// sessão do usuário desktop — então delegamos o xdg-open para o usuário
+// da sessão (SUDO_USER ou dono de /run/user/<uid>/bus).
 func openBrowser(url string) {
+	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
+		if name, uid, home := desktopSession(); name != "" {
+			openBrowserAsUser(name, uid, home, url)
+			return
+		}
+	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "linux":
@@ -394,4 +405,69 @@ func openBrowser(url string) {
 		return
 	}
 	_ = cmd.Start()
+}
+
+// desktopSession descobre o usuário da sessão gráfica ativa quando o
+// processo é root. Retorna username, uid e home ("" se não achar).
+func desktopSession() (name, uid, home string) {
+	if u := os.Getenv("SUDO_USER"); u != "" && u != "root" {
+		if usr, err := osuser.Lookup(u); err == nil {
+			return usr.Username, usr.Uid, usr.HomeDir
+		}
+	}
+	entries, err := os.ReadDir("/run/user")
+	if err != nil {
+		return "", "", ""
+	}
+	for _, e := range entries {
+		if !e.IsDir() || e.Name() == "0" {
+			continue
+		}
+		if _, err := os.Stat("/run/user/" + e.Name() + "/bus"); err != nil {
+			continue
+		}
+		if usr, err := osuser.LookupId(e.Name()); err == nil {
+			return usr.Username, usr.Uid, usr.HomeDir
+		}
+	}
+	return "", "", ""
+}
+
+// openBrowserAsUser roda xdg-open como o usuário do desktop, com o
+// ambiente de sessão (DISPLAY/XAUTHORITY/DBUS/XDG_RUNTIME_DIR).
+func openBrowserAsUser(username, uid, home, url string) {
+	display := os.Getenv("DISPLAY")
+	if display == "" {
+		display = ":0"
+	}
+	xauth := os.Getenv("XAUTHORITY")
+	if xauth == "" {
+		xauth = home + "/.Xauthority"
+	}
+	env := []string{
+		"DISPLAY=" + display,
+		"XAUTHORITY=" + xauth,
+		"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/" + uid + "/bus",
+		"XDG_RUNTIME_DIR=/run/user/" + uid,
+		"HOME=" + home,
+	}
+	if wd := os.Getenv("WAYLAND_DISPLAY"); wd != "" {
+		env = append(env, "WAYLAND_DISPLAY="+wd)
+	}
+
+	var cmd *exec.Cmd
+	if _, err := exec.LookPath("runuser"); err == nil {
+		args := append([]string{"-u", username, "--", "env"}, env...)
+		args = append(args, "xdg-open", url)
+		cmd = exec.Command("runuser", args...)
+	} else {
+		args := append([]string{"-n", "-u", username, "env"}, env...)
+		args = append(args, "xdg-open", url)
+		cmd = exec.Command("sudo", args...)
+	}
+	go func() {
+		if err := cmd.Run(); err != nil {
+			fmt.Fprintf(os.Stderr, "ui web: abrir navegador como %s: %v\n", username, err)
+		}
+	}()
 }
