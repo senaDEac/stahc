@@ -19,8 +19,10 @@ func testMux() *http.ServeMux {
 }
 
 func TestStaticEmbedded(t *testing.T) {
-	for _, name := range []string{"static/index.html", "static/app.js", "static/style.css",
-		"static/contacts.html", "static/contacts.js", "static/chat.html", "static/chat.js"} {
+	for _, name := range []string{"static/default/index.html",
+		"static/default/assets/js/app.js", "static/default/assets/css/style.css",
+		"static/default/contacts.html", "static/default/assets/js/contacts.js",
+		"static/default/chat.html", "static/default/assets/js/chat.js"} {
 		if _, err := fs.ReadFile(webAssets, name); err != nil {
 			t.Fatalf("asset %s não embutido: %v", name, err)
 		}

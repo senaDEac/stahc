@@ -30,7 +30,9 @@ func RunChat(srv *mesh.Server, myIP string) {
 	bus := newEventBus()
 	srv.SetChatHook(bus.publish)
 
-	staticFS, err := fs.Sub(webAssets, "static")
+	// tema default servido na raiz; outros temas poderão ser montados
+	// em /themes/<nome>/ no futuro (estrutura winamp-like)
+	staticFS, err := fs.Sub(webAssets, "static/default")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ui web: %v\n", err)
 		return
