@@ -318,9 +318,33 @@ function setStatus(label) {
 
 /* ===== menubar ===== */
 (function initMenu() {
-  document.querySelectorAll('.wlm-menu-item').forEach((m) => {
+  const arquivoBtn = $('#menuArquivo');
+  const arquivoMenu = $('#menuArquivoList');
+  const closeArquivo = () => {
+    arquivoMenu.style.display = 'none';
+    arquivoBtn.classList.remove('active');
+  };
+  arquivoBtn.onclick = (e) => {
+    e.stopPropagation();
+    const open = arquivoMenu.style.display === 'block';
+    closeArquivo();
+    if (!open) {
+      arquivoMenu.style.display = 'block';
+      arquivoBtn.classList.add('active');
+    }
+  };
+  arquivoMenu.querySelectorAll('.status-item[data-menu]').forEach((o) => {
+    o.onclick = (e) => {
+      e.stopPropagation();
+      console.log('menu Arquivo:', o.dataset.menu);
+      closeArquivo();
+    };
+  });
+  document.addEventListener('click', closeArquivo);
+
+  document.querySelectorAll('.wlm-menu-item:not(.wlm-menu-dd)').forEach((m) => {
     m.onclick = () => {
-      if (m.textContent === 'Contatos') addContact();
+      if (m.textContent.trim() === 'Contatos') addContact();
     };
   });
 })();

@@ -9,7 +9,14 @@
 <body class="contacts-ui">
 <div class="wlm-window" id="wlmApp">
   <div class="wlm-menubar">
-    <div class="wlm-menu-item">Arquivo</div>
+    <div class="wlm-menu-item wlm-menu-dd" id="menuArquivo">
+      Arquivo
+      <ul class="status-menu wlm-dd-menu" id="menuArquivoList">
+        <li class="status-item no-icon" data-menu="enviar-arquivo"><span>Enviar Arquivo</span></li>
+        <li class="status-item no-icon" data-menu="sobre"><span>Sobre</span></li>
+        <li class="status-item no-icon" data-menu="contato"><span>Entre em contato</span></li>
+      </ul>
+    </div>
     <div class="wlm-menu-item">Contatos</div>
     <div class="wlm-menu-item">Ações</div>
     <div class="wlm-menu-item">Ferramentas</div>
