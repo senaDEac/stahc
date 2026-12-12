@@ -19,7 +19,21 @@
     </div>
     <div class="wlm-menu-item">Contatos</div>
     <div class="wlm-menu-item">Ações</div>
-    <div class="wlm-menu-item">Ferramentas</div>
+    <div class="wlm-menu-item wlm-menu-dd" id="menuFerramentas">
+      Ferramentas
+      <ul class="status-menu wlm-dd-menu" id="menuFerramentasList">
+        <li class="status-item no-icon wlm-dd-sub-wrap" id="prefsSubWrap">
+          <span>Preferências</span>
+          <ul class="status-menu wlm-dd-sub" id="menuPrefsSub">
+            <li class="status-item no-icon" data-pref="conta"><span>Conta</span></li>
+            <li class="status-item no-icon" data-pref="language"><span>Language</span></li>
+            <li class="status-item no-icon" data-pref="tema"><span>Tema</span></li>
+            <li class="status-item no-icon" data-pref="pastas"><span>Pastas</span></li>
+          </ul>
+        </li>
+        <li class="status-item no-icon" data-menu="loja"><span>Loja</span></li>
+      </ul>
+    </div>
     <div class="wlm-menu-item">?</div>
   </div>
 
@@ -66,22 +80,6 @@
               </li>
               <li class="status-divider"></li>
               <li class="status-item no-icon" id="optionsItem"><span>Opções...</span></li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="status-dd-wrapper">
-          <div class="status-wrapper" id="prefsDropdown">
-            <button type="button" class="status-btn" id="prefsDropdownBtn">
-              <span>Preferências</span>
-              <span class="status-arrow"></span>
-            </button>
-            <ul class="status-menu" id="prefsMenu">
-              <li class="status-item no-icon" data-pref="conta"><span>Conta</span></li>
-              <li class="status-item no-icon" data-pref="lingua"><span>Língua</span></li>
-              <li class="status-item no-icon" data-pref="tema"><span>Tema</span></li>
-              <li class="status-item no-icon" data-pref="pastas"><span>Pastas</span></li>
-              <li class="status-item no-icon" data-pref="loja"><span>Loja</span></li>
             </ul>
           </div>
         </div>

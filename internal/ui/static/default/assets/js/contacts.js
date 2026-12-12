@@ -248,33 +248,6 @@ function setStatus(label) {
   document.addEventListener('click', closeMenu);
 })();
 
-/* ===== Preferências (menu suspenso) ===== */
-(function initPrefs() {
-  const btn = $('#prefsDropdownBtn');
-  const menu = $('#prefsMenu');
-  const closeMenu = () => {
-    menu.style.display = 'none';
-    btn.classList.remove('active');
-  };
-  const toggleMenu = (e) => {
-    e.stopPropagation();
-    const open = menu.style.display === 'block';
-    closeMenu();
-    if (!open) {
-      menu.style.display = 'block';
-      btn.classList.add('active');
-    }
-  };
-  btn.onclick = toggleMenu;
-  menu.querySelectorAll('.status-item[data-pref]').forEach((o) => {
-    o.onclick = () => {
-      console.log('preferência:', o.dataset.pref);
-      closeMenu();
-    };
-  });
-  document.addEventListener('click', closeMenu);
-})();
-
 /* ===== PSM editável (local) ===== */
 (function initPsm() {
   const el = $('#me-psm-text');
@@ -318,29 +291,69 @@ function setStatus(label) {
 
 /* ===== menubar ===== */
 (function initMenu() {
-  const arquivoBtn = $('#menuArquivo');
-  const arquivoMenu = $('#menuArquivoList');
-  const closeArquivo = () => {
-    arquivoMenu.style.display = 'none';
-    arquivoBtn.classList.remove('active');
-  };
-  arquivoBtn.onclick = (e) => {
-    e.stopPropagation();
-    const open = arquivoMenu.style.display === 'block';
-    closeArquivo();
-    if (!open) {
-      arquivoMenu.style.display = 'block';
-      arquivoBtn.classList.add('active');
-    }
-  };
-  arquivoMenu.querySelectorAll('.status-item[data-menu]').forEach((o) => {
+  const dropdowns = [];
+
+  function makeDropdown(btn, menu) {
+    const dd = {
+      close() {
+        menu.style.display = 'none';
+        btn.classList.remove('active');
+      },
+    };
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const open = menu.style.display === 'block';
+      dropdowns.forEach((d) => d.close());
+      if (!open) {
+        menu.style.display = 'block';
+        btn.classList.add('active');
+      }
+    };
+    dropdowns.push(dd);
+    return dd;
+  }
+
+  /* Arquivo */
+  const arquivo = makeDropdown($('#menuArquivo'), $('#menuArquivoList'));
+  $('#menuArquivoList').querySelectorAll('.status-item[data-menu]').forEach((o) => {
     o.onclick = (e) => {
       e.stopPropagation();
       console.log('menu Arquivo:', o.dataset.menu);
-      closeArquivo();
+      arquivo.close();
     };
   });
-  document.addEventListener('click', closeArquivo);
+
+  /* Ferramentas (com sub-menu Preferências) */
+  const ferramentas = makeDropdown($('#menuFerramentas'), $('#menuFerramentasList'));
+  const prefsWrap = $('#prefsSubWrap');
+  const prefsSub = $('#menuPrefsSub');
+  const showSub = () => { prefsSub.style.display = 'block'; };
+  const hideSub = () => { prefsSub.style.display = 'none'; };
+  prefsWrap.addEventListener('mouseenter', showSub);
+  prefsWrap.addEventListener('mouseleave', hideSub);
+  prefsWrap.onclick = (e) => {
+    e.stopPropagation();
+    showSub();
+  };
+  prefsSub.querySelectorAll('.status-item[data-pref]').forEach((o) => {
+    o.onclick = (e) => {
+      e.stopPropagation();
+      console.log('preferência:', o.dataset.pref);
+      ferramentas.close();
+    };
+  });
+  $('#menuFerramentasList').querySelectorAll('.status-item[data-menu]').forEach((o) => {
+    o.onclick = (e) => {
+      e.stopPropagation();
+      console.log('menu Ferramentas:', o.dataset.menu);
+      ferramentas.close();
+    };
+  });
+
+  document.addEventListener('click', () => {
+    dropdowns.forEach((d) => d.close());
+    hideSub();
+  });
 
   document.querySelectorAll('.wlm-menu-item:not(.wlm-menu-dd)').forEach((m) => {
     m.onclick = () => {

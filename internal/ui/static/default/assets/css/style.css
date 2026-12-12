@@ -203,7 +203,7 @@ body {
 
 .wlm-menubar {
   position: relative;
-  z-index: 2;
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -232,6 +232,14 @@ body {
 .wlm-dd-menu { left: 0; right: auto; }
 
 .wlm-dd-menu .status-item.no-icon { padding-left: 12px; }
+
+.wlm-dd-sub-wrap { position: relative; }
+
+.wlm-dd-sub {
+  left: 100%;
+  top: -2px;
+  min-width: 110px;
+}
 
 .wlm-inner-frame {
   position: relative;
