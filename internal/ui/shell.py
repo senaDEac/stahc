@@ -99,6 +99,11 @@ def create(pid, pane):
     order += 1
     web = WebKit2.WebView()
     web.set_background_color(Gdk.RGBA(0, 0, 0, 0))
+    # aceleração forçada: sem ela o WebKit cai em software rendering e
+    # backdrop-filter (vidro fosco do CSS) é ignorado
+    settings = WebKit2.Settings()
+    settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
+    web.set_settings(settings)
     win.add(web)
     url = pane.get("url", "")
     if url:
