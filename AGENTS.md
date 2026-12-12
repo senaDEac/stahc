@@ -30,6 +30,7 @@ Edições feitas em qualquer lado aparecem instantaneamente no outro. **Não edi
 
 - Versão do Devin CLI nas duas máquinas: 3000.16.16 (em `~/.local/bin/devin` no vine).
 - No vine, para enviar tarefa ao Devin do unoserver, o caminho é `ssh unoserver` + `devin -p`, ou montar o diretório equivalente se necessário.
+- **Contas Devin no vine (há duas!)**: `ssh vine` do unoserver entra como user `sena` → conta `roberval.sena@gmail.com`; a sessão interativa do vine roda como `root` → conta `centauriano@gmail.com`. Em 12/dez/2026 a conta do `sena` estourou a weekly quota e a credencial foi substituída pela do root (`/root/.local/share/devin/credentials.toml` → `/home/sena/.local/share/devin/credentials.toml`, dono `sena:sena`, modo 600) — hoje **ambos os users usam `centauriano@gmail.com`** e dividem a mesma quota. Se a quota estourar de novo, recarregar em https://app.devin.ai/settings/usage ou aguardar renovação semanal.
 
 ## Sincronia entre Devins (obrigatória)
 

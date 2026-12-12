@@ -347,69 +347,117 @@ body {
   flex: none;
 }
 
-/* dropdown de status customizado (substitui o bootstrap do mock) */
+/* dropdown de status — visual MSN/Windows 7 (mock menu-disponível.html) */
 .status-dd-wrapper { position: relative; margin-top: 6px; }
 
-.status-dropdown-btn {
-  width: 100%;
-  height: 27px;
-  padding: 0 8px;
-  border-radius: 4px;
-  border: 1px solid #8aa6c1;
-  background: linear-gradient(
-    180deg,
-    #fbfdff 0%,
-    #eaf2fa 48%,
-    #dce8f5 52%,
-    #eef5fc 100%
-  );
-  box-shadow: inset 0 1px 0 #ffffff;
+.status-wrapper {
+  position: relative;
+  display: block;
+}
+
+.status-btn {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
-  color: #162433;
-  cursor: pointer;
+  width: 100%;
+  height: 24px;
+  padding: 0 7px 0 6px;
+  font-size: 12px;
   font-family: inherit;
+  color: #1e1e1e;
+  background: linear-gradient(to bottom, #f9f9f9 0%, #efefef 48%, #e2e2e2 52%, #e9e9e9 100%);
+  border: 1px solid #8e8f8f;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 1px rgba(0, 0, 0, 0.06);
+  cursor: pointer;
+  outline: none;
 }
 
-.status-dropdown-btn:hover {
-  border-color: #5b87b3;
-  background: linear-gradient(
-    180deg,
-    #ffffff 0%,
-    #eef6ff 48%,
-    #dfeeff 52%,
-    #f3f9ff 100%
-  );
+.status-btn:hover {
+  border-color: #3c7fb1;
+  background: linear-gradient(to bottom, #eaf6fd 0%, #d9f0fc 48%, #bee6fd 52%, #a7d9f5 100%);
 }
 
-.status-left { display: flex; align-items: center; gap: 7px; }
+.status-btn.active,
+.status-btn:active {
+  border-color: #2c628b;
+  background: linear-gradient(to bottom, #e5f4fc 0%, #c4e5f6 48%, #98d1ef 52%, #68b3db 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.status-btn img {
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  display: block;
+  flex: none;
+}
+
+.status-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-arrow {
+  width: 0;
+  height: 0;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-top: 4px solid #1e1e1e;
+  margin-left: auto;
+  margin-top: 1px;
+  flex: none;
+}
 
 .status-menu {
   display: none;
   position: absolute;
-  top: 29px;
+  top: calc(100% + 2px);
   left: 0;
-  min-width: 100%;
-  background: #ffffff;
-  border: 1px solid #8aa6c1;
-  border-radius: 4px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.18);
-  z-index: 30;
+  min-width: 132px;
+  margin: 0;
   padding: 2px;
+  list-style: none;
+  background-color: #f0f0f0;
+  border: 1px solid #979797;
+  box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.25);
+  z-index: 500;
 }
 
-.status-option {
-  padding: 4px 10px;
-  font-size: 12.5px;
-  color: #162433;
+.status-item {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 12px 0 8px;
+  font-size: 12px;
+  color: #000000;
   cursor: pointer;
-  border-radius: 3px;
+  border: 1px solid transparent;
+  border-radius: 2px;
   white-space: nowrap;
 }
 
-.status-option:hover { background: #dbeafe; }
+.status-item:hover {
+  background: linear-gradient(to bottom, #f4f9fd 0%, #e1f0fc 100%);
+  border-color: #a8d8eb;
+}
+
+.status-item img {
+  width: 12px;
+  height: 12px;
+  margin-right: 10px;
+  display: block;
+  flex: none;
+}
+
+.status-item.no-icon { padding-left: 30px; }
+
+.status-divider {
+  height: 1px;
+  background-color: #d7d7d7;
+  border-bottom: 1px solid #ffffff;
+  margin: 3px 2px 3px 26px;
+}
 
 .friends-header-bar {
   height: 30px;

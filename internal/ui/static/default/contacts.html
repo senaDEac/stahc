@@ -38,18 +38,44 @@
           </div>
         </div>
         <div class="status-dd-wrapper">
-          <button class="status-dropdown-btn" id="statusDropdownBtn" type="button">
-            <span class="status-left">
-              <img id="currentStatusIcon" src="/assets/imgs/icons/status-online.svg" width="16" height="16" alt="">
+          <div class="status-wrapper" id="statusDropdown">
+            <button type="button" class="status-btn" id="statusDropdownBtn">
+              <img id="currentStatusIcon" src="/assets/imgs/icons/status-online.svg" alt="Status">
               <span id="currentStatusLabel">Disponível</span>
-            </span>
-            <span class="caret-down"></span>
-          </button>
-          <div class="status-menu" id="statusMenu">
-            <div class="status-option" data-status="Disponível" data-icon="status-online">Disponível</div>
-            <div class="status-option" data-status="Ocupado" data-icon="status-busy">Ocupado</div>
-            <div class="status-option" data-status="Ausente" data-icon="status-away">Ausente</div>
-            <div class="status-option" data-status="Invisível" data-icon="status-invisible">Invisível</div>
+              <span class="status-arrow"></span>
+            </button>
+            <ul class="status-menu" id="statusMenu">
+              <li class="status-item" data-status="Disponível" data-icon="status-online">
+                <img src="/assets/imgs/icons/status-online.svg" alt="Disponível"><span>Disponível</span>
+              </li>
+              <li class="status-item" data-status="Ocupado" data-icon="status-busy">
+                <img src="/assets/imgs/icons/status-busy.svg" alt="Ocupado"><span>Ocupado</span>
+              </li>
+              <li class="status-item" data-status="Ausente" data-icon="status-away">
+                <img src="/assets/imgs/icons/status-away.svg" alt="Ausente"><span>Ausente</span>
+              </li>
+              <li class="status-item" data-status="Invisível" data-icon="status-invisible">
+                <img src="/assets/imgs/icons/status-invisible.svg" alt="Invisível"><span>Invisível</span>
+              </li>
+              <li class="status-divider"></li>
+              <li class="status-item no-icon" id="optionsItem"><span>Opções...</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="status-dd-wrapper">
+          <div class="status-wrapper" id="prefsDropdown">
+            <button type="button" class="status-btn" id="prefsDropdownBtn">
+              <span>Preferências</span>
+              <span class="status-arrow"></span>
+            </button>
+            <ul class="status-menu" id="prefsMenu">
+              <li class="status-item no-icon" data-pref="conta"><span>Conta</span></li>
+              <li class="status-item no-icon" data-pref="lingua"><span>Língua</span></li>
+              <li class="status-item no-icon" data-pref="tema"><span>Tema</span></li>
+              <li class="status-item no-icon" data-pref="pastas"><span>Pastas</span></li>
+              <li class="status-item no-icon" data-pref="loja"><span>Loja</span></li>
+            </ul>
           </div>
         </div>
       </div>

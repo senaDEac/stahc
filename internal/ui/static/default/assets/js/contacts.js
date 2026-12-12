@@ -223,21 +223,56 @@ function setStatus(label) {
 
   const btn = $('#statusDropdownBtn');
   const menu = $('#statusMenu');
-  btn.onclick = (e) => {
-    e.stopPropagation();
-    menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+  const closeMenu = () => {
+    menu.style.display = 'none';
+    btn.classList.remove('active');
   };
-  menu.querySelectorAll('.status-option').forEach((o) => {
+  const toggleMenu = (e) => {
+    e.stopPropagation();
+    const open = menu.style.display === 'block';
+    closeMenu();
+    if (!open) {
+      menu.style.display = 'block';
+      btn.classList.add('active');
+    }
+  };
+  btn.onclick = toggleMenu;
+  $('#statusPill').onclick = toggleMenu;
+  menu.querySelectorAll('.status-item[data-status]').forEach((o) => {
     o.onclick = () => {
       setStatus(o.dataset.status);
-      menu.style.display = 'none';
+      closeMenu();
     };
   });
-  $('#statusPill').onclick = (e) => {
-    e.stopPropagation();
-    menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+  $('#optionsItem').onclick = closeMenu;
+  document.addEventListener('click', closeMenu);
+})();
+
+/* ===== Preferências (menu suspenso) ===== */
+(function initPrefs() {
+  const btn = $('#prefsDropdownBtn');
+  const menu = $('#prefsMenu');
+  const closeMenu = () => {
+    menu.style.display = 'none';
+    btn.classList.remove('active');
   };
-  document.addEventListener('click', () => { menu.style.display = 'none'; });
+  const toggleMenu = (e) => {
+    e.stopPropagation();
+    const open = menu.style.display === 'block';
+    closeMenu();
+    if (!open) {
+      menu.style.display = 'block';
+      btn.classList.add('active');
+    }
+  };
+  btn.onclick = toggleMenu;
+  menu.querySelectorAll('.status-item[data-pref]').forEach((o) => {
+    o.onclick = () => {
+      console.log('preferência:', o.dataset.pref);
+      closeMenu();
+    };
+  });
+  document.addEventListener('click', closeMenu);
 })();
 
 /* ===== PSM editável (local) ===== */
