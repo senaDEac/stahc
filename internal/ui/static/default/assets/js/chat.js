@@ -7,7 +7,8 @@ const IS_GROUP = WITH.startsWith('grupo:');
 const TARGET = IS_GROUP ? WITH.slice(6) : WITH;
 const HISTORY_WITH = IS_GROUP ? 'grupo:' + TARGET : TARGET;
 
-const state = { me: null, contacts: [], title: '', msgs: [], typing: '' };
+const ICONS = '/assets/imgs/icons/';
+const state = { me: null, contacts: [], title: '', msgs: [], typing: '', lastIn: 0 };
 
 const shortIP = (ip) => {
   const i = String(ip).lastIndexOf('::');
@@ -19,6 +20,8 @@ const esc = (s) =>
   }[c]));
 const fmtTime = (ts) =>
   new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const fmtDate = (ts) =>
+  new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -37,20 +40,37 @@ function nameOf(ip) {
   return c && c.name ? c.name : shortIP(ip);
 }
 
+function msgText(m) {
+  // escape + emoticon :) como no mock
+  return esc(m.texto).replace(/:\)/g,
+    `<img class="inline-emoticon" src="${ICONS}emoticon.svg" alt=":)">`);
+}
+
 function msgHTML(m) {
   const mine = m.dir === 'out';
-  const who = mine ? 'eu' : (IS_GROUP ? nameOf(m.de) : '');
-  return `<div class="msg ${mine ? 'out' : 'in'}">
-    <div class="meta">${esc(fmtTime(m.ts))}${who ? ' · ' + esc(who) : ''}</div>
-    <div>${esc(m.texto)}</div></div>`;
+  const who = mine ? 'eu' : (IS_GROUP ? nameOf(m.de) : state.title);
+  const bubble = mine ? 'bubble-bruno' : 'bubble-ana';
+  const sender = mine ? 'right' : '';
+  return `<div class="msg-block">
+    <div class="msg-sender ${sender}">${esc(who)} (${esc(fmtTime(m.ts))})</div>
+    <div class="${bubble}">${msgText(m)}</div>
+  </div>`;
 }
 
 function render() {
-  $('#conv-title').textContent = state.title || shortIP(TARGET);
-  $('#conv-status').textContent = IS_GROUP ? '' :
-    (state.online ? 'Online' : 'Offline');
-  $('#messages').innerHTML = state.msgs.map(msgHTML).join('');
+  $('#conv-name').textContent = state.title || shortIP(TARGET);
+  $('#conv-sub').textContent = IS_GROUP ?
+    `grupo ${TARGET}` : ` <${shortIP(TARGET)}>`;
+  $('#messages').innerHTML =
+    `<div class="security-note">
+      <img src="${ICONS}security.svg" alt="">
+      <span>Never give out your password or credit card number in an instant message conversation.</span>
+    </div>` +
+    state.msgs.map(msgHTML).join('');
   $('#typing').textContent = state.typing ? state.typing + ' digitando…' : '';
+  $('#conv-footer').textContent = state.lastIn ?
+    `Last message received on ${fmtDate(state.lastIn)}.` :
+    'Aguardando mensagens…';
   const box = $('#messages');
   box.scrollTop = box.scrollHeight;
 }
@@ -70,6 +90,7 @@ function handleEvent(ev) {
     return;
   }
   state.msgs.push({ dir: 'in', de: ev.de, texto: ev.texto, ts: Date.now() });
+  state.lastIn = Date.now();
   if (state.msgs.length > 500) state.msgs = state.msgs.slice(-500);
   render();
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
@@ -85,9 +106,11 @@ async function loadState() {
     if (!IS_GROUP) {
       const c = state.contacts.find((c) => c.ip === TARGET);
       state.title = c && c.name ? c.name : shortIP(TARGET);
-      state.online = !!(c && c.online);
+      $('#avatar-contact').src = (c && c.online) ?
+        ICONS + 'avatar-online.svg' : ICONS + 'avatar-offline.svg';
     } else {
       state.title = TARGET;
+      $('#avatar-contact').src = ICONS + 'avatar-group.svg';
     }
     render();
   } catch (e) { console.error('state', e); }
@@ -97,6 +120,8 @@ async function loadHistory() {
   try {
     const entries = await api('/api/history?with=' + encodeURIComponent(HISTORY_WITH) + '&n=100');
     state.msgs = entries.map((h) => ({ dir: h.dir, de: h.de, texto: h.texto, ts: h.ts }));
+    const last = [...entries].reverse().find((h) => h.dir === 'in');
+    if (last) state.lastIn = last.ts;
     render();
   } catch (e) { console.error('history', e); }
 }
@@ -127,20 +152,25 @@ async function send() {
     state.msgs.push({ dir: 'out', de: state.me, texto: text, ts: Date.now() });
     input.value = '';
     render();
+    input.focus();
   } catch (e) {
     alert('falha ao enviar: ' + e.message);
   }
 }
 
 function closeChat() {
-  // fecha a janela de verdade: o shell GTK remove o pane no destroy;
-  // o POST /api/ui/close cobre o caso de a página rodar no navegador
   post('/api/ui/close', { with: WITH }).catch(() => {});
   window.close();
 }
 
 $('#send').onclick = send;
-$('#btn-close').onclick = closeChat;
+const btnClose = $('#btn-close');
+if (btnClose) btnClose.onclick = closeChat;
+$('#insertEmoticonBtn').onclick = () => {
+  const i = $('#input');
+  i.value += ' :)';
+  i.focus();
+};
 $('#input').addEventListener('input', maybeTyping);
 $('#input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {

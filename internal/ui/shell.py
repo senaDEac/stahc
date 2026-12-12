@@ -94,6 +94,9 @@ def create(pid, pane):
     win.set_app_paintable(True)
     win.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(0, 0, 0, 0))
     win.set_default_size(920, 640)
+    # chats: tamanho mínimo fixo 490x470 para qualquer janela de chat
+    if pid.startswith("chat:"):
+        win.set_size_request(490, 470)
     off = (order % 6) * 28
     win.move(80 + off, 60 + off)
     order += 1

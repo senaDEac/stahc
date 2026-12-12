@@ -6,19 +6,105 @@
 <title>stahc chat</title>
 <link rel="stylesheet" href="/assets/css/style.css">
 </head>
-<body>
-<div id="main">
-  <header id="conv-header">
-    <span id="conv-title">stahc</span>
-    <span id="conv-status"></span>
-    <span class="spacer"></span>
-    <button id="btn-close" type="button">Fechar</button>
-  </header>
-  <div id="messages"></div>
-  <div id="typing"></div>
-  <div id="composer">
-    <textarea id="input" rows="2" placeholder="mensagem…"></textarea>
-    <button id="send" type="button">Enviar</button>
+<body class="chat-ui">
+<div class="msn-window">
+  <div class="msn-inner">
+    <div class="msn-header">
+      <div class="msn-toolbar">
+        <button type="button" class="toolbar-btn" title="Invite">
+          <img src="/assets/imgs/icons/chat-invite.svg" alt="">
+          <span>Invite</span>
+        </button>
+        <button type="button" class="toolbar-btn" title="Send Files">
+          <img src="/assets/imgs/icons/chat-sendfiles.svg" alt="">
+          <span>Send Files</span>
+        </button>
+        <button type="button" class="toolbar-btn" title="Webcam">
+          <img src="/assets/imgs/icons/chat-webcam.svg" alt="">
+          <span>Webcam</span>
+        </button>
+        <button type="button" class="toolbar-btn" title="Audio">
+          <img src="/assets/imgs/icons/chat-audio.svg" alt="">
+          <span>Audio</span>
+        </button>
+        <button type="button" class="toolbar-btn" title="Activities">
+          <img src="/assets/imgs/icons/chat-activities.svg" alt="">
+          <span>Activities</span>
+        </button>
+        <button type="button" class="toolbar-btn" title="Games">
+          <img src="/assets/imgs/icons/chat-games.svg" alt="">
+          <span>Games</span>
+        </button>
+      </div>
+      <div class="msn-brand-area">
+        <div class="msn-logo-row">
+          <span class="mini-badge"><img src="/assets/imgs/icons/badge-1.svg" alt=""></span>
+          <span class="mini-badge"><img src="/assets/imgs/icons/badge-2.svg" alt=""></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="msn-body">
+      <div class="msn-left-col">
+        <div class="to-bar">
+          <strong>To:</strong> <span id="conv-name">…</span>
+          <span class="to-email" id="conv-sub"></span>
+        </div>
+
+        <div class="chat-box" id="messages">
+          <div class="security-note">
+            <img src="/assets/imgs/icons/security.svg" alt="">
+            <span>Never give out your password or credit card number in an instant message conversation.</span>
+          </div>
+        </div>
+
+        <div class="typing-line" id="typing"></div>
+
+        <div class="format-bar">
+          <button type="button" class="fmt-btn" title="Fonte">
+            <span class="font-letter">A</span>
+            <span>Font &#9662;</span>
+          </button>
+          <button type="button" class="fmt-btn" id="insertEmoticonBtn" title="Emoticons">
+            <img src="/assets/imgs/icons/emoticon.svg" alt="">
+            <span>&#9662;</span>
+          </button>
+          <button type="button" class="fmt-btn" title="Winks">
+            <img src="/assets/imgs/icons/wink.svg" alt="">
+            <span>Winks &#9662;</span>
+          </button>
+          <button type="button" class="fmt-btn" title="Backgrounds">
+            <img src="/assets/imgs/icons/fmt-bg.svg" alt="">
+            <span>Backgrounds &#9662;</span>
+          </button>
+          <button type="button" class="fmt-btn" title="Animacao">
+            <img src="/assets/imgs/icons/fmt-anim.svg" alt="">
+          </button>
+        </div>
+
+        <div class="compose-row">
+          <textarea class="compose-textarea" id="input" placeholder="" rows="3"></textarea>
+          <button type="button" class="send-btn" id="send">Send</button>
+        </div>
+      </div>
+
+      <div class="msn-right-col">
+        <div class="avatar-card" id="contactCard">
+          <div class="avatar-frame">
+            <img id="avatar-contact" src="/assets/imgs/icons/avatar-contact.svg" alt="">
+          </div>
+          <div class="avatar-footer"><span class="mini-arrow"></span></div>
+        </div>
+        <div class="avatar-card">
+          <div class="avatar-frame user-frame">
+            <img src="/assets/imgs/icons/avatar-user.svg" alt="">
+          </div>
+          <div class="avatar-footer"><span class="mini-arrow"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="msn-footer" id="conv-footer"></div>
   </div>
 </div>
 <script src="/assets/js/chat.js"></script>

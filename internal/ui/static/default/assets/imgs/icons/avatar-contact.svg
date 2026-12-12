@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" viewBox="0 0 88 88">
+  <defs>
+    <linearGradient id="flameBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2a160c"/>
+      <stop offset="55%" stop-color="#8f2414"/>
+      <stop offset="100%" stop-color="#f29b24"/>
+    </linearGradient>
+    <linearGradient id="capeGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9e1b14"/>
+      <stop offset="100%" stop-color="#4a0906"/>
+    </linearGradient>
+  </defs>
+  <rect width="88" height="88" fill="url(#flameBg)"/>
+  <polygon points="8,88 22,34 52,28 80,74 80,88" fill="url(#capeGrad)" stroke="#290503" stroke-width="1.5"/>
+  <path d="M36 14c6-3 14-1 16 6l2 14-18 2-4-14c-1-4 1-7 4-8z" fill="#141414" stroke="#000000" stroke-width="1.5"/>
+  <polygon points="41,23 45,22 44,25" fill="#7be856"/>
+  <polygon points="49,22 53,23 50,25" fill="#7be856"/>
+  <rect x="6" y="74" width="76" height="11" fill="#121212" opacity="0.88"/>
+  <text x="44" y="82" text-anchor="middle" fill="#e6c84e" font-family="Impact, Arial Black, sans-serif" font-size="8.5" letter-spacing="0.5">KRS STIVY</text>
+</svg>

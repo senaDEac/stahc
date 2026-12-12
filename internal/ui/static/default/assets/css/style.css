@@ -805,3 +805,458 @@ body.contacts-ui .wlm-inner-frame {
 body.contacts-ui .wlm-window { display: flex; flex-direction: column; }
 body.contacts-ui .wlm-inner-frame { flex: 1; min-height: 0; }
 body.contacts-ui .wlm-body { flex: 1; height: auto; min-height: 0; }
+
+/* ===== chat Aero (mock chat-3.html) — janela com borda transparente ===== */
+body.chat-ui {
+  background: transparent;
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* anel de 10px: fundo do .msn-window aparece no border transparente —
+   textura fosco + véu claro = vidro sobre o desktop (janela ARGB) */
+.msn-window {
+  width: 486px;
+  max-width: 100%;
+  background:
+    url("/assets/imgs/glass-frost.svg"),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.30), rgba(210, 230, 248, 0.22));
+  background-size: 180px 180px, auto;
+  border: 10px solid transparent;
+  border-radius: 14px;
+  padding: 0;
+  position: relative;
+}
+
+.msn-inner {
+  background: linear-gradient(180deg, #dfeffb 0%, #bad7ee 24%, #d3e7f6 100%);
+  border: 1px solid #5c85a6;
+  border-radius: 7px;
+  padding: 6px 8px 8px 8px;
+  overflow: hidden;
+}
+
+.msn-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: 4px;
+}
+
+.msn-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toolbar-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 3px 4px 2px 4px;
+  cursor: pointer;
+  color: #1c354b;
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.toolbar-btn:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75) 0%, rgba(178, 217, 247, 0.65) 100%);
+  border-color: #7da9ca;
+}
+
+.toolbar-btn img { width: 28px; height: 28px; margin-bottom: 2px; display: block; }
+
+.msn-brand-area {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.window-controls { display: flex; gap: 2px; }
+
+.win-ctrl-btn {
+  width: 22px;
+  height: 17px;
+  font-size: 10px;
+  font-weight: bold;
+  line-height: 1;
+  color: #1c354b;
+  background: linear-gradient(180deg, #f5fbff 0%, #c8e1f4 100%);
+  border: 1px solid #6b91b0;
+  border-radius: 2px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.win-ctrl-btn.close-btn {
+  background: linear-gradient(180deg, #f7a69c 0%, #d96457 100%);
+  color: #ffffff;
+  border-color: #8f372e;
+}
+
+.msn-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.msn-logo-text {
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: -0.5px;
+  color: #264866;
+}
+
+.mini-badge {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #b8d8f0 55%, #6d9ec4 100%);
+  border: 1px solid #5c85a6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-badge img { width: 11px; height: 11px; }
+
+.msn-body {
+  display: grid;
+  grid-template-columns: 1fr 102px;
+  gap: 8px;
+}
+
+.msn-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.to-bar {
+  background: linear-gradient(180deg, #f7fbfe 0%, #e4eff7 100%);
+  border: 1px solid #8aaec9;
+  border-radius: 3px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  color: #2b4356;
+}
+
+.to-bar strong { color: #1a2d3d; }
+.to-email { color: #4f6b82; }
+
+.chat-box {
+  background-color: #ffffff;
+  border: 1px solid #85a8c4;
+  border-radius: 3px;
+  height: 235px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.security-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: #5c6a75;
+  font-size: 11px;
+  line-height: 1.3;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #d3dde4;
+  margin-bottom: 8px;
+}
+
+.security-note img { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1px; }
+
+.msg-block { margin-bottom: 10px; }
+
+.msg-sender {
+  font-size: 11px;
+  color: #5a6c7a;
+  margin-bottom: 3px;
+}
+
+.msg-sender.right { text-align: right; }
+
+.bubble-ana {
+  position: relative;
+  background: linear-gradient(180deg, #f5f6f7 0%, #e4e7ea 65%, #d6dbe0 100%);
+  border: 1px solid #b5bcc2;
+  border-radius: 8px;
+  padding: 7px 11px;
+  color: #22282e;
+  max-width: 82%;
+}
+
+.bubble-ana::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  bottom: -7px;
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 7px solid #d6dbe0;
+}
+
+.bubble-bruno {
+  position: relative;
+  background: linear-gradient(180deg, #e3f3fc 0%, #c4e4f7 65%, #a8d5f0 100%);
+  border: 1px solid #85b8d9;
+  border-radius: 8px;
+  padding: 7px 11px;
+  color: #192d3d;
+  max-width: 82%;
+  margin-left: auto;
+}
+
+.bubble-bruno::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  bottom: -7px;
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 7px solid #a8d5f0;
+}
+
+.inline-emoticon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  display: inline-block;
+}
+
+.typing-line {
+  font-size: 11px;
+  color: #5a6c7a;
+  font-style: italic;
+  min-height: 14px;
+}
+
+.format-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: linear-gradient(180deg, #eef6fc 0%, #d2e6f5 100%);
+  border: 1px solid #8fb2cc;
+  border-radius: 3px;
+  padding: 2px 5px;
+  font-size: 11px;
+  color: #1f394e;
+}
+
+.fmt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  padding: 2px 5px;
+  font-size: 11px;
+  color: #1f394e;
+  cursor: pointer;
+}
+
+.fmt-btn:hover {
+  background: rgba(255, 255, 255, 0.75);
+  border-color: #7ea8c7;
+}
+
+.fmt-btn img { width: 14px; height: 14px; display: block; }
+
+.font-letter { font-family: Georgia, serif; font-weight: bold; font-size: 13px; color: #1c3952; }
+
+.compose-row { display: flex; gap: 6px; align-items: stretch; }
+
+.compose-textarea {
+  flex: 1;
+  height: 62px;
+  resize: none;
+  border: 1px solid #85a8c4;
+  border-radius: 3px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-family: inherit;
+  background-color: #ffffff;
+  color: #1e2933;
+  outline: none;
+}
+
+.compose-textarea:focus { border-color: #4c87b5; }
+
+.send-btn {
+  width: 58px;
+  border: 1px solid #85a8c4;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #f4fafe 0%, #d5e8f7 52%, #bfdcf2 100%);
+  color: #5c768c;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.send-btn:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #c6e2f7 52%, #a7d0ef 100%);
+  color: #1c3a52;
+  border-color: #5d93bd;
+}
+
+.msn-right-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.avatar-card {
+  background: linear-gradient(180deg, #f4f9fd 0%, #d7e8f5 100%);
+  border: 1px solid #7fa5c2;
+  border-radius: 4px;
+  padding: 5px;
+}
+
+.avatar-frame {
+  width: 88px;
+  height: 88px;
+  border: 1px solid #6b8ea8;
+  border-radius: 2px;
+  overflow: hidden;
+  background-color: #1b1b1b;
+}
+
+.avatar-frame.user-frame { background-color: #f8fafc; }
+
+.avatar-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.avatar-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 3px;
+  padding-right: 2px;
+}
+
+.mini-arrow {
+  width: 0;
+  height: 0;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-top: 4px solid #2b4961;
+  cursor: pointer;
+}
+
+.msn-footer {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(115, 152, 180, 0.45);
+  font-size: 11px;
+  color: #365066;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* chat elástico: janela preenche a webview; chat-box e textarea crescem;
+   demais componentes mantêm tamanho fixo; borda transparente 5px */
+body.chat-ui .msn-window {
+  width: 100%;
+  height: 100%;
+  border: 5px solid transparent;
+  border-radius: 0;
+}
+body.chat-ui .msn-inner {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+body.chat-ui .msn-body { flex: 1; min-height: 0; }
+body.chat-ui .chat-box {
+  flex: 1;
+  height: auto;
+  min-height: 200px;
+  min-width: 300px;
+}
+body.chat-ui .compose-textarea {
+  height: auto;
+  min-height: 62px;
+}
+
+/* chat: html encosta no topo da webview + chat-box encolhe com a janela
+   e ganha scrollbar visível estilo Aero */
+body.chat-ui { height: 100vh; }
+body.chat-ui .msn-window { height: 100%; }
+body.chat-ui .chat-box {
+  min-height: 120px;
+  scrollbar-width: thin;
+  scrollbar-color: #9db6ce #e8f0f7;
+}
+body.chat-ui .chat-box::-webkit-scrollbar { width: 12px; }
+body.chat-ui .chat-box::-webkit-scrollbar-track {
+  background: #e8f0f7;
+  border-left: 1px solid #b9c9d8;
+}
+body.chat-ui .chat-box::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #dce8f4, #b7d2ea 50%, #dce8f4);
+  border: 1px solid #7d9ec0;
+  border-radius: 6px;
+}
+body.chat-ui .chat-box::-webkit-scrollbar-button {
+  display: block;
+  height: 14px;
+  background: linear-gradient(180deg, #f4f9fd, #c8dcee);
+  border: 1px solid #7d9ec0;
+}
+
+/* fix: a linha do grid precisa esticar para o chat-box receber o espaço;
+   composer/format-bar/avatares ficam ancorados na base */
+body.chat-ui .msn-body { grid-template-rows: minmax(0, 1fr); }
+body.chat-ui .msn-left-col { min-height: 0; }
+body.chat-ui .msn-right-col { justify-content: space-between; }
+
+/* chat-box: mínimo vertical restaurado para 200px (largura já 300px) */
+body.chat-ui .chat-box { min-height: 200px; }
+
+/* chat: borda transparente 7px + linha externa branca */
+body.chat-ui .msn-window {
+  border: 7px solid transparent;
+  border-top-width: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+}
+
+/* linha branca na borda mais externa (body/webview) + leve névoa no anel */
+html:has(body.chat-ui), body.chat-ui {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+}
+body.chat-ui .msn-window {
+  box-shadow: none;
+  background-image:
+    url("/assets/imgs/glass-frost.svg"),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.44), rgba(228, 240, 252, 0.34));
+}
+
+/* linha externa do chat = mesma cor da borda da janela de usuários */
+html:has(body.chat-ui), body.chat-ui {
+  box-shadow: inset 0 0 0 1px rgba(38, 68, 102, 0.84);
+}
+
+/* conjunto inferior de posição/tamanho fixos: só o chat-box é elástico */
+body.chat-ui .compose-textarea { height: 62px; flex: none; }
+body.chat-ui .compose-row { flex: none; }
+body.chat-ui .format-bar { flex: none; }
+body.chat-ui .msn-right-col { flex: none; }
