@@ -61,14 +61,26 @@ impõe a dele.
 **Gatilho**: pedido de "segundo membro nesta máquina" ou multi-device.
 Provavelmente se resolve junto com o item 2.
 
-## 6. Notificação apenas com janela desfocada/minimizada
+## 6. Aviso de mensagem recebida (notificação)
 
-**Estado**: a UI web chama `Notification` a cada mensagem recebida —
-browsers não expõem foco de aba/janela de forma confiável e a permissão
-é do usuário.
+**Estado**: implementado (híbrido servidor + páginas):
 
-**Gatilho**: precisar de comportamento mais fiel (ex.: service worker,
-focus/visibility API por navegador, ou config `notify_always`).
+- **Servidor** (`internal/ui/notify.go`): se nenhuma página da UI está
+  apta a avisar (nenhum cliente SSE conectado, ou a conversa não tem
+  janela aberta), envia `notify-send` para todos os buses de sessão do
+  usuário (canônico `/run/user/<uid>/bus` + sockets privados
+  `/tmp/dbus-*` do xrdp — o popup aparece nas duas sessões) e toca o
+  som `message.oga` (`event-sounds` do Cinnamon está desligado).
+- **Páginas** (`chat.js`/`app.js`): com a janela aberta mas
+  desfocada/minimizada, usam `Notification` nativa se houver, senão
+  `POST /api/notify` (mesmo caminho do servidor).
+- O SSE registra a conversa da página (`?conv=<ip|grupo:nome|*>`) e o
+  servidor só notifica quando ninguém está apto; dedup de 3s por
+  conversa evita aviso duplo. Janela aberta e focada exibe ao vivo,
+  sem aviso. Typing e eco próprio nunca avisam.
+
+**Gatilho**: feedback de uso — ex.: badge de não-lidas na janela de
+contatos (hoje sem SSE, não recebe eventos) ou som configurável.
 
 ## 7. UX do chat
 

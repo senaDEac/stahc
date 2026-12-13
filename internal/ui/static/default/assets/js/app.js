@@ -155,9 +155,13 @@ async function loadState() {
   }
 }
 
-function notify(title, text) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  try { new Notification(title, { body: text }); } catch (e) {}
+// Notification nativa se houver (navegador); senão o servidor envia
+// notify-send — o dedup por conversa evita aviso duplo.
+function notify(title, text, conv) {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { new Notification(title, { body: text }); return; } catch (e) {}
+  }
+  post('/api/notify', { conv: conv || '', title, body: text }).catch(() => {});
 }
 document.addEventListener('click', () => {
   if ('Notification' in window && Notification.permission === 'default') {
@@ -188,11 +192,17 @@ function handleEvent(ev) {
     renderMessages();
   }
   const title = conv.type === 'group' ? conv.id + ' · ' + nameOf(ev.de) : nameOf(ev.de);
-  if (!active || document.hidden) notify(title, ev.texto);
+  const convKey = conv.type === 'group' ? 'grupo:' + conv.id : conv.id;
+  if (!active || document.hidden ||
+      (typeof document.hasFocus === 'function' && !document.hasFocus())) {
+    notify(title, ev.texto, convKey);
+  }
 }
 
 function connectEvents() {
-  const es = new EventSource('/api/events');
+  // conv=* = curinga: esta página pode exibir qualquer conversa, então
+  // o servidor delega os avisos a ela (que respeita foco/visibilidade)
+  const es = new EventSource('/api/events?conv=*');
   es.onmessage = (e) => {
     try { handleEvent(JSON.parse(e.data)); } catch (err) { console.error('event', err); }
   };

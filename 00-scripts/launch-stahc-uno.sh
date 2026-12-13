@@ -4,6 +4,12 @@
 # /home/sena/.config/stahc/seed-uno.secrets (chmod 600, fora do repo),
 # no formato:  STAHC_PRIV='...'  STAHC_PEER='...'  STAHC_MEMBER='...'
 set -u
+# VM do uno sem aceleração de GPU (vmwgfx/SVGA, glxinfo "Accelerated: no"):
+# o compositor do WebKit2 falha em silêncio e a janela webview fica 100%
+# transparente. Desativa compositing → UI pinta em software (o efeito
+# glass/backdrop-filter do CSS não funciona aqui; no vine com GPU boa não
+# é preciso). O nó herda este env e repassa ao shell via runuser/env.
+export WEBKIT_DISABLE_COMPOSITING_MODE=1
 SECRETS=/home/sena/.config/stahc/seed-uno.secrets
 [ -f "$SECRETS" ] || { echo "falta $SECRETS"; exit 1; }
 # shellcheck disable=SC1090

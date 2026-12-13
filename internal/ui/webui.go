@@ -28,7 +28,11 @@ var webAssets embed.FS
 // 127.0.0.1 por padrão (STAHC_WEB_ADDR pode trocar o bind/porta).
 func RunChat(srv *mesh.Server, myIP string) {
 	bus := newEventBus()
-	srv.SetChatHook(bus.publish)
+	n := newNotifier(srv, bus, myIP)
+	srv.SetChatHook(func(ev mesh.ChatEvent) {
+		n.incoming(ev)
+		bus.publish(ev)
+	})
 
 	// tema default servido na raiz; outros temas poderão ser montados
 	// em /themes/<nome>/ no futuro (estrutura winamp-like)
@@ -40,7 +44,7 @@ func RunChat(srv *mesh.Server, myIP string) {
 
 	mux := http.NewServeMux()
 	pm := newPaneManager()
-	registerAPI(mux, srv, bus, myIP, pm)
+	registerAPI(mux, srv, bus, myIP, pm, n)
 	mux.Handle("/", http.FileServer(http.FS(staticFS)))
 
 	addr := os.Getenv("STAHC_WEB_ADDR")
@@ -67,13 +71,20 @@ func RunChat(srv *mesh.Server, myIP string) {
 }
 
 // eventBus faz fan-out dos ChatEvent para os clientes SSE conectados.
+// claims registra, por conversa, quantas páginas da UI estão aptas a
+// exibir avisos daquela conversa (ip ou "grupo:<nome>"; "*" é o
+// curinga do index e do JS legado sem parâmetro).
 type eventBus struct {
-	mu   sync.Mutex
-	subs map[chan mesh.ChatEvent]struct{}
+	mu     sync.Mutex
+	subs   map[chan mesh.ChatEvent]struct{}
+	claims map[string]int
 }
 
 func newEventBus() *eventBus {
-	return &eventBus{subs: map[chan mesh.ChatEvent]struct{}{}}
+	return &eventBus{
+		subs:   map[chan mesh.ChatEvent]struct{}{},
+		claims: map[string]int{},
+	}
 }
 
 func (b *eventBus) publish(ev mesh.ChatEvent) {
@@ -87,17 +98,36 @@ func (b *eventBus) publish(ev mesh.ChatEvent) {
 	}
 }
 
-func (b *eventBus) subscribe() (<-chan mesh.ChatEvent, func()) {
+func (b *eventBus) subscribe(conv string) (<-chan mesh.ChatEvent, func()) {
+	if conv == "" {
+		conv = "*"
+	}
 	ch := make(chan mesh.ChatEvent, 128)
 	b.mu.Lock()
 	b.subs[ch] = struct{}{}
+	b.claims[conv]++
 	b.mu.Unlock()
 	return ch, func() {
 		b.mu.Lock()
 		delete(b.subs, ch)
+		if b.claims[conv] > 0 {
+			b.claims[conv]--
+		}
+		if b.claims[conv] == 0 {
+			delete(b.claims, conv)
+		}
 		close(ch)
 		b.mu.Unlock()
 	}
+}
+
+// claimed relata se alguma página da UI está apta a exibir avisos
+// desta conversa (ela mesma ou um curinga) — se estiver, o servidor
+// não notifica e a página cuida do aviso.
+func (b *eventBus) claimed(conv string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.claims[conv] > 0 || b.claims["*"] > 0
 }
 
 // contactIP/contactName/displayIP replicam o parsing das entradas
@@ -223,7 +253,7 @@ func paneTitle(srv *mesh.Server, with string) string {
 	return displayIP(with)
 }
 
-func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP string, pm *paneManager) {
+func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP string, pm *paneManager, n *notifier) {
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -323,6 +353,36 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		if req.To != "" {
 			srv.SendTyping(req.To)
 		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+
+	// aviso pedido pela própria página (janela aberta mas
+	// desfocada/minimizada — o servidor cuida do resto)
+	mux.HandleFunc("/api/notify", func(w http.ResponseWriter, r *http.Request) {
+		if n == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			Conv  string `json:"conv"`
+			Title string `json:"title"`
+			Body  string `json:"body"`
+		}
+		if err := readJSON(r, &req); err != nil {
+			badRequest(w, "json inválido")
+			return
+		}
+		title := strings.TrimSpace(req.Title)
+		body := strings.TrimSpace(req.Body)
+		if title == "" && body == "" {
+			badRequest(w, "aviso vazio")
+			return
+		}
+		n.alert(normalizeConv(strings.TrimSpace(req.Conv)), title, body)
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 
@@ -493,7 +553,7 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
 		w.Header().Set("X-Accel-Buffering", "no")
-		ch, unsub := bus.subscribe()
+		ch, unsub := bus.subscribe(r.URL.Query().Get("conv"))
 		defer unsub()
 		flusher.Flush()
 

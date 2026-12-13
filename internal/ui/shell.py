@@ -16,6 +16,13 @@ gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 
 api = sys.argv[1].rstrip("/")
+# compositing desativado (WEBKIT_DISABLE_COMPOSITING_MODE=1 — p.ex. VMs
+# sem GPU acelerada, onde o compositor do WebKit falha em silêncio e a
+# janela fica 100% transparente): o renderizador não-composited não pinta
+# a página sobre fundo com alpha 0, então neste modo mantemos fundo opaco
+# (a própria página pinta por cima; o efeito glass/backdrop-filter não
+# funciona sem compositing de qualquer forma).
+NO_COMP = os.environ.get("WEBKIT_DISABLE_COMPOSITING_MODE") == "1"
 wins = {}   # id -> Gtk.Window
 order = 0   # cascata de posição
 
@@ -92,7 +99,8 @@ def create(pid, pane):
     if vis := win.get_screen().get_rgba_visual():
         win.set_visual(vis)
     win.set_app_paintable(True)
-    win.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(0, 0, 0, 0))
+    if not NO_COMP:
+        win.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(0, 0, 0, 0))
     win.set_default_size(920, 640)
     # chats: tamanho mínimo fixo 490x470 para qualquer janela de chat
     if pid.startswith("chat:"):
@@ -101,7 +109,8 @@ def create(pid, pane):
     win.move(80 + off, 60 + off)
     order += 1
     web = WebKit2.WebView()
-    web.set_background_color(Gdk.RGBA(0, 0, 0, 0))
+    if not NO_COMP:
+        web.set_background_color(Gdk.RGBA(0, 0, 0, 0))
     # aceleração forçada: sem ela o WebKit cai em software rendering e
     # backdrop-filter (vidro fosco do CSS) é ignorado
     settings = WebKit2.Settings()

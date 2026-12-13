@@ -323,17 +323,22 @@ function setStatus(label) {
     };
   });
 
-  /* Ferramentas (com sub-menu Preferências) */
+  /* Ferramentas (Preferências expande inline) */
   const ferramentas = makeDropdown($('#menuFerramentas'), $('#menuFerramentasList'));
   const prefsWrap = $('#prefsSubWrap');
   const prefsSub = $('#menuPrefsSub');
-  const showSub = () => { prefsSub.style.display = 'block'; };
-  const hideSub = () => { prefsSub.style.display = 'none'; };
-  prefsWrap.addEventListener('mouseenter', showSub);
-  prefsWrap.addEventListener('mouseleave', hideSub);
+  const hideSub = () => {
+    prefsSub.style.display = 'none';
+    prefsWrap.classList.remove('open');
+  };
   prefsWrap.onclick = (e) => {
     e.stopPropagation();
-    showSub();
+    const open = prefsSub.style.display === 'block';
+    hideSub();
+    if (!open) {
+      prefsSub.style.display = 'block';
+      prefsWrap.classList.add('open');
+    }
   };
   prefsSub.querySelectorAll('.status-item[data-pref]').forEach((o) => {
     o.onclick = (e) => {

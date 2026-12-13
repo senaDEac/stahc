@@ -93,9 +93,21 @@ function handleEvent(ev) {
   state.lastIn = Date.now();
   if (state.msgs.length > 500) state.msgs = state.msgs.slice(-500);
   render();
-  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-    try { new Notification(state.title, { body: ev.texto }); } catch (e) {}
+  if (document.hidden ||
+      (typeof document.hasFocus === 'function' && !document.hasFocus())) {
+    alertMsg(ev.texto);
   }
+}
+
+// avisa quando a janela do chat está aberta mas desfocada/minimizada:
+// Notification nativa se houver, senão o servidor envia notify-send
+// (mesmo caminho do aviso automático, com dedup por conversa).
+function alertMsg(text) {
+  const title = state.title || shortIP(TARGET);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { new Notification(title, { body: text }); return; } catch (e) {}
+  }
+  post('/api/notify', { conv: WITH, title, body: text }).catch(() => {});
 }
 
 async function loadState() {
@@ -127,7 +139,9 @@ async function loadHistory() {
 }
 
 function connectEvents() {
-  const es = new EventSource('/api/events');
+  // conv=<WITH> registra esta página como apta a avisar desta
+  // conversa (o servidor só notifica quando ninguém está apto)
+  const es = new EventSource('/api/events?conv=' + encodeURIComponent(WITH));
   es.onmessage = (e) => {
     try { handleEvent(JSON.parse(e.data)); } catch (err) { console.error('event', err); }
   };

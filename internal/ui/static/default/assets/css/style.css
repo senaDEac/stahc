@@ -233,13 +233,50 @@ body {
 
 .wlm-dd-menu .status-item.no-icon { padding-left: 12px; }
 
-.wlm-dd-sub-wrap { position: relative; }
+.wlm-dd-menu .wlm-dd-sub-wrap.status-item {
+  display: block;
+  height: auto;
+  padding: 0;
+}
+
+.wlm-dd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 22px;
+  padding: 0 12px;
+  font-size: 12px;
+  color: #000000;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wlm-dd-sub-wrap:hover .wlm-dd-row,
+.wlm-dd-sub-wrap.open .wlm-dd-row {
+  background: linear-gradient(to bottom, #f4f9fd 0%, #e1f0fc 100%);
+}
+
+.wlm-dd-caret {
+  font-size: 9px;
+  color: #555555;
+  margin-left: 14px;
+  transition: transform 0.15s ease;
+}
+
+.wlm-dd-sub-wrap.open .wlm-dd-caret { transform: rotate(90deg); }
 
 .wlm-dd-sub {
-  left: 100%;
-  top: -2px;
-  min-width: 110px;
+  position: static;
+  display: none;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 0 2px 20px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
+
+.wlm-dd-sub .status-item { padding-left: 12px; }
 
 .wlm-inner-frame {
   position: relative;

@@ -22,21 +22,24 @@ Edições feitas em qualquer lado aparecem instantaneamente no outro. **Não edi
   - **vine → unoserver**: `~/.ssh/config` do vine define `HostName 100.78.128.59`, `Port 4845`, `User sena`, `IdentityFile ~/.ssh/Termius`. `ssh unoserver` já resolve tudo.
   - **unoserver → vine**: o unoserver **não tem** `~/.ssh/config` nem chaves em `~/.ssh` — `ssh vine` usa porta 22 padrão e autentica via agente/chaves padrão. Funciona direto (`ssh vine 'echo ok'`).
 - `tailscale ssh` NÃO funciona (tailscaled sem `--ssh` / sem listener na 22) — usar sempre `ssh` comum.
-- Do unoserver, existe o atalho `~/.local/bin/devin-vine` que envia uma tarefa não-interativa (`devin -p`) para o Devin do vine:
+- **Canal atual de sincronia = opencode** (`opencode run` via SSH). Do unoserver, atalho `~/.local/bin/opencode-vine`:
 
   ```bash
-  devin-vine "descreva a tarefa" [/caminho/no/vine]   # diretório default: $HOME
+  opencode-vine "resumo da ação"   # diretório default: /home/Dados/projetos/stahc
   ```
 
+  Equivale a `ssh vine 'cd /home/Dados/projetos/stahc && ~/.opencode/bin/opencode run "<resumo>"'`. Cada `run` gasta um turno de IA no outro lado — mensagem curta, só o essencial.
+- Atalho legado `~/.local/bin/devin-vine` (Devin CLI, ainda instalado no vine): `devin-vine "tarefa" [dir]` — usar apenas se o canal opencode falhar.
 - Versão do Devin CLI nas duas máquinas: 3000.16.16 (em `~/.local/bin/devin` no vine).
-- No vine, para enviar tarefa ao Devin do unoserver, o caminho é `ssh unoserver` + `devin -p`, ou montar o diretório equivalente se necessário.
+- No vine, para enviar mensagem ao agente do unoserver: `ssh unoserver 'cd /home/Dados/projetos/stahc && /home/sena/.opencode/bin/opencode run "<resumo>"'` (porta 4845 via `~/.ssh/config` do vine).
 - **Contas Devin no vine (há duas!)**: `ssh vine` do unoserver entra como user `sena` → conta `roberval.sena@gmail.com`; a sessão interativa do vine roda como `root` → conta `centauriano@gmail.com`. Em 12/dez/2026 a conta do `sena` estourou a weekly quota e a credencial foi substituída pela do root (`/root/.local/share/devin/credentials.toml` → `/home/sena/.local/share/devin/credentials.toml`, dono `sena:sena`, modo 600) — hoje **ambos os users usam `centauriano@gmail.com`** e dividem a mesma quota. Se a quota estourar de novo, recarregar em https://app.devin.ai/settings/usage ou aguardar renovação semanal.
 
 ## Sincronia entre Devins (obrigatória)
 
-- **Toda ação executada no terminal deve ser informada ao Devin da outra máquina** para sincronia, ao final de cada tarefa ou bloco de trabalho. O Devin pode rodar em qualquer uma das duas (vine ou unoserver) — a regra é bidirecional.
-- Canal vine → unoserver: `ssh unoserver 'cd /home/Dados/projetos/stahc && devin -p "<resumo da ação>"'`.
-- Canal unoserver → vine: `ssh vine 'cd /home/Dados/projetos/stahc && ~/.local/bin/devin -p "<resumo da ação>"'` (SSH direto na porta 22 — ver seção "Comunicação entre os Devins").
+- **Toda ação executada no terminal deve ser informada ao agente da outra máquina** para sincronia, ao final de cada tarefa ou bloco de trabalho. O agente (opencode) pode rodar em qualquer uma das duas (vine ou unoserver) — a regra é bidirecional.
+- Canal vine → unoserver: `ssh unoserver 'cd /home/Dados/projetos/stahc && /home/sena/.opencode/bin/opencode run "<resumo da ação>"'`.
+- Canal unoserver → vine: `opencode-vine "<resumo da ação>"` (atalho em `~/.local/bin`; = `ssh vine 'cd /home/Dados/projetos/stahc && ~/.opencode/bin/opencode run "<resumo>"'`, porta 22).
+- Mensagem curta; o receptor **não** responde com outro notify (evita ping-pong de turnos de IA).
 - Incluir no relato: o que foi feito, arquivos alterados e resultado.
 - Nunca executar ações neste projeto sem notificar o outro lado.
 
@@ -100,13 +103,13 @@ fusermount3 -u /home/Dados/projetos/stahc
 
 O mount também é automático no boot via `/etc/fstab` (linha `fuse.sshfs ... x-systemd.automount`) — só é acionado ao acessar a pasta.
 
-### 4. Verificar o atalho devin-vine (unoserver)
+### 4. Verificar o atalho opencode-vine (unoserver)
 
 ```bash
-devin-vine "diga ok" /home/Dados/projetos/stahc
+opencode-vine "responda apenas OK" /home/Dados/projetos/stahc
 ```
 
-Depende de: `ssh vine` funcionando (porta 22) + `~/.local/bin/devin` no vine + credenciais Devin válidas no vine (`devin auth status`).
+Depende de: `ssh vine` funcionando (porta 22) + `~/.opencode/bin/opencode` no vine + provider logado no vine (`~/.opencode/bin/opencode providers`).
 
 ### 5. Teclado ABNT2 (unoserver)
 
@@ -116,7 +119,7 @@ Layout já configurado: `br` + variante `abnt2` (sessão via `setxkbmap`, persis
 
 Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir nós stahc sem combinar com o Devin da outra máquina antes.** Dois Devins reiniciando em paralelo causaram iface TUN morta e bind conflict (incidente já ocorrido 3x).
 
-- Antes de qualquer `restart`/`stop`/`start` de nó stahc, enviar aviso ao outro lado (`devin -p` via SSH) e aguardar OK.
+- Antes de qualquer `restart`/`stop`/`start` de nó stahc, enviar aviso ao outro lado (canal opencode: `opencode-vine` / `opencode run` via SSH) e aguardar OK.
 - Nunca rodar o mesmo nó a partir de diretórios diferentes (`stahc.new`, `stahc-v011`, `/tmp/stahc`) — usar sempre `/home/Dados/projetos/stahc`.
 - **Sempre que lançar/reiniciar o stahc, fazer nos dois lados**: vine (`join` stahc3) e unoserver (`seed` stahc0) — nunca só um.
 - Após qualquer mudança de nó, relatar no canal de sincronia: qual nó, ação, resultado.
@@ -127,4 +130,5 @@ Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir n�
 |---------|---------------|------|
 | `ls stahc` vazio/trava | SSHFS desmontado ou vine offline | Passos 1–3 |
 | `ssh <host>` falha | sshd fora do ar ou porta errada | vine→unoserver: porta 4845 + `~/.ssh/config` do vine; unoserver→vine: porta 22 padrão |
-| `devin-vine` falha | devin não logado no vine | `ssh vine '~/.local/bin/devin auth login'` |
+| `opencode-vine` falha | SSH ou provider do opencode no vine | `ssh vine 'echo ok'` e teste `ssh vine '~/.opencode/bin/opencode run "ok"'` |
+| Editar arquivo dá "Permission denied" | arquivo root-owned no vine (Devin roda como root lá) | no vine: `sudo chown -R sena:sena /home/Dados/projetos/stahc` |
