@@ -107,7 +107,13 @@ function alertMsg(text) {
   if ('Notification' in window && Notification.permission === 'granted') {
     try { new Notification(title, { body: text }); return; } catch (e) {}
   }
-  post('/api/notify', { conv: WITH, title, body: text }).catch(() => {});
+  // passa o ID da conversa para o toast: /message.html?id=WITH
+  post('/api/notify', {
+    conv: WITH,
+    title: 'Nova mensagem',
+    body: text,
+    toast: '/message.html?id=' + encodeURIComponent(WITH)
+  }).catch(() => {});
 }
 
 async function loadState() {

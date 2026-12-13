@@ -372,6 +372,7 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			Conv  string `json:"conv"`
 			Title string `json:"title"`
 			Body  string `json:"body"`
+			Toast string `json:"toast"`
 		}
 		if err := readJSON(r, &req); err != nil {
 			badRequest(w, "json inválido")
@@ -381,6 +382,16 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		body := strings.TrimSpace(req.Body)
 		if title == "" && body == "" {
 			badRequest(w, "aviso vazio")
+			return
+		}
+		// se houver toast, renderiza o HTML em vez de notificar desktop
+		if req.Toast != "" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			// substitui placeholders no template
+			html := strings.ReplaceAll(req.Toast, "{title}", title)
+			html = strings.ReplaceAll(html, "{body}", body)
+			html = strings.ReplaceAll(html, "{conv}", normalizeConv(strings.TrimSpace(req.Conv)))
+			_, _ = w.Write([]byte(html))
 			return
 		}
 		n.alert(normalizeConv(strings.TrimSpace(req.Conv)), title, body)

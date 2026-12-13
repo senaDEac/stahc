@@ -190,17 +190,16 @@ func runDesktop(username string, envArgs []string, argv ...string) {
 	_ = cmd.Run()
 }
 
-// playMessageSound toca o evento "message" do tema de sons
-// freedesktop (o event-sounds do Cinnamon está desligado — o som é
-// nosso). Uma vez por aviso, depois do notify-send.
+// playMessageSound toca o som "uh-oh!" (mensagem recebida) uma vez por
+// aviso, depois do notify-send.
 func playMessageSound(username string, envArgs []string) {
 	if p, err := exec.LookPath("canberra-gtk-play"); err == nil {
-		runDesktop(username, envArgs, p, "-f", "message")
+		runDesktop(username, envArgs, p, "-f", "uh-oh")
 		return
 	}
 	if p, err := exec.LookPath("paplay"); err == nil {
 		runDesktop(username, envArgs, p,
-			"/usr/share/sounds/freedesktop/stereo/message.oga")
+			"/home/Dados/projetos/stahc/internal/ui/static/default/sounds/uh-oh.mp3")
 	}
 }
 
