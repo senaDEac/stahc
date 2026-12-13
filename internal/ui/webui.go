@@ -45,6 +45,7 @@ func RunChat(srv *mesh.Server, myIP string) {
 	mux := http.NewServeMux()
 	pm := newPaneManager()
 	registerAPI(mux, srv, bus, myIP, pm, n)
+	registerToasts(srv, pm)
 	mux.Handle("/", http.FileServer(http.FS(staticFS)))
 
 	addr := os.Getenv("STAHC_WEB_ADDR")

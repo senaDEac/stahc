@@ -45,6 +45,8 @@ def save_geom():
     global last_geom
     cur = {}
     for pid, win in list(wins.items()):
+        if pid.startswith("toast:"):
+            continue
         try:
             x, y = win.get_position()
             w, h = win.get_size()
@@ -93,6 +95,7 @@ def on_destroy(pid):
 
 def create(pid, pane):
     global order
+    toast = pid.startswith("toast:")
     win = Gtk.Window(title=pane.get("title") or "stahc")
     # janela ARGB transparente: sem o visual RGBA explícito o muffin
     # ignora o alpha e a janela fica sólida/preta
@@ -101,7 +104,19 @@ def create(pid, pane):
     win.set_app_paintable(True)
     if not NO_COMP:
         win.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(0, 0, 0, 0))
-    win.set_default_size(920, 640)
+    if toast:
+        # banner "acabou de entrar": sem moldura, sem barra de tarefas,
+        # acima de tudo e sem roubar foco — ergue-se pouco acima do
+        # relógio (canto inferior direito da área de trabalho)
+        win.set_decorated(False)
+        win.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+        win.set_keep_above(True)
+        win.set_skip_taskbar_hint(True)
+        win.set_accept_focus(False)
+        win.stick()
+        win.set_default_size(328, 118)
+    else:
+        win.set_default_size(920, 640)
     # chats: tamanho mínimo fixo 490x470 para qualquer janela de chat
     if pid.startswith("chat:"):
         win.set_size_request(490, 470)
@@ -109,7 +124,11 @@ def create(pid, pane):
     win.move(80 + off, 60 + off)
     order += 1
     web = WebKit2.WebView()
-    if not NO_COMP:
+    if NO_COMP and toast:
+        # sem compositing a transparência não pinta: cor de topo do
+        # gradiente do toast para os cantos arredondados sumirem
+        web.set_background_color(Gdk.RGBA(0.608, 0.784, 0.949, 1))
+    elif not NO_COMP:
         web.set_background_color(Gdk.RGBA(0, 0, 0, 0))
     # aceleração forçada: sem ela o WebKit cai em software rendering e
     # backdrop-filter (vidro fosco do CSS) é ignorado
@@ -118,10 +137,28 @@ def create(pid, pane):
     web.set_settings(settings)
     win.add(web)
     url = pane.get("url", "")
+    if url.startswith("/"):
+        # pane com URL relativa (toast): resolve contra a API local
+        url = api + url
     if url:
         web.load_uri(url)
     win.connect("destroy", on_destroy(pid))
     wins[pid] = win
+    if toast:
+        # canto inferior direito da área de trabalho (exclui o painel
+        # com o relógio); empilha banners simultâneos para cima
+        try:
+            scr = win.get_screen()
+            wa = scr.get_monitor_workarea(scr.get_primary_monitor())
+            n = sum(1 for k in wins if k.startswith("toast:")) - 1
+            win.move(
+                wa.x + wa.width - 328 - 10,
+                wa.y + wa.height - 118 - 10 - max(0, n) * 124,
+            )
+        except Exception:
+            pass
+        win.show_all()
+        return
     # restaura geometria salva desta pane antes de mapear — depois do
     # show_all o WM pode ignorar move/resize programatico (sfrega faz
     # o mesmo: geometria aplicada antes do show)

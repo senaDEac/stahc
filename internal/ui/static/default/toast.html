@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Windows Live Messenger Toast</title>
+  <style>
+    /* Corpo da janela webview: transparente (no vine com compositing a
+       janela mostra só o toast; no uno sem compositing o shell pinta o
+       webview com a cor de topo do gradiente para os cantos sumirem) */
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow: hidden;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    /* Container principal da notificacao flutuante (toast) */
+    .msn-toast-window {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 114px;
+      border-radius: 7px;
+      padding: 6px 9px 8px 9px;
+      background: linear-gradient(
+        180deg,
+        #9bc8f2 0%,
+        #cbe3f9 18%,
+        #dfeffc 48%,
+        #cfe6fa 82%,
+        #a8d0f4 100%
+      );
+      border: 1px solid #4d7ea8;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.45),
+        0 6px 18px rgba(18, 45, 72, 0.25);
+      position: relative;
+      user-select: none;
+      /* sobe a partir da borda inferior (pouco acima do relógio) */
+      animation: rise 0.45s cubic-bezier(0.2, 0.75, 0.3, 1);
+    }
+
+    @keyframes rise {
+      from { transform: translateY(110%); }
+      to   { transform: translateY(0); }
+    }
+
+    /* Barra superior com icone, titulo e botao fechar */
+    .msn-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+    }
+
+    .msn-title-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    /* Emblema simples em CSS para representar o icone do messenger */
+    .msn-app-badge {
+      width: 16px;
+      height: 14px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #6bc2ee 0%, #2478b8 100%);
+      border: 1px solid #1d5d8f;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+      flex-shrink: 0;
+    }
+
+    .msn-title-text {
+      font-size: 12px;
+      font-weight: 500;
+      color: #1c2833;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .msn-close-btn {
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1;
+      color: #2c4358;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .msn-close-btn:hover {
+      background-color: rgba(255, 255, 255, 0.55);
+      color: #0f1b26;
+    }
+
+    /* Corpo principal com moldura do avatar e texto */
+    .msn-body {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding-left: 2px;
+    }
+
+    /* Moldura azul brilhante estilo vidro/aero ao redor do avatar */
+    .msn-avatar-frame {
+      width: 74px;
+      height: 74px;
+      border-radius: 8px;
+      padding: 5px;
+      background: linear-gradient(
+        135deg,
+        #d8ecfc 0%,
+        #7cb4e6 35%,
+        #bce0fa 68%,
+        #68a3d8 100%
+      );
+      border: 1px solid #5789b5;
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.9),
+        0 2px 4px rgba(24, 58, 90, 0.22);
+      flex-shrink: 0;
+    }
+
+    .msn-avatar-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 4px;
+      overflow: hidden;
+      background-color: #ffffff;
+      border: 1px solid #6b9bc6;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.15);
+    }
+
+    .msn-avatar-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Coluna direita com mensagem e link Options */
+    .msn-content-col {
+      flex: 1;
+      min-height: 74px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding-top: 2px;
+    }
+
+    .msn-status-box {
+      font-size: 13.5px;
+      line-height: 1.25;
+      color: #262b30;
+      padding-top: 14px;
+    }
+
+    .msn-options-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 8px;
+    }
+
+    .msn-options-link {
+      font-size: 13px;
+      color: #1c5896;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .msn-options-link:hover {
+      text-decoration: underline;
+      color: #0f3b69;
+    }
+  </style>
+</head>
+<body>
+  <div id="toastWindow" class="msn-toast-window">
+    <div id="toastHeader" class="msn-header">
+      <div id="toastTitleGroup" class="msn-title-group">
+        <div id="toastBadge" class="msn-app-badge"></div>
+        <div id="toastTitle" class="msn-title-text">Windows Live Messenger</div>
+      </div>
+      <div id="toastClose" class="msn-close-btn" title="Close">&times;</div>
+    </div>
+
+    <div id="toastBody" class="msn-body">
+      <div id="avatarOuterFrame" class="msn-avatar-frame">
+        <div id="avatarInnerBox" class="msn-avatar-inner">
+          <img
+            id="avatarFace"
+            class="msn-avatar-svg"
+            alt="Avatar"
+            src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23ffffff'/%3E%3Cg stroke='%23222222' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3C!-- Cabelo fundo --%3E%3Cpath d='M25 56 C18 42 22 18 48 14 C75 11 84 32 78 56 L72 62 L69 48 L31 48 L28 62 Z' fill='%233d120a'/%3E%3C!-- Camisa amarela --%3E%3Cpath d='M33 88 L37 73 L45 71 L55 71 L63 73 L67 88 Z' fill='%23f5e462'/%3E%3Cpath d='M44 71 L50 81 L56 71' fill='%23ffffff'/%3E%3Cpath d='M50 74 L50 88' fill='none'/%3E%3C!-- Bracos e maos fazendo V --%3E%3Cpath d='M36 75 L25 83 L22 72' fill='%23f5e462'/%3E%3Cpath d='M64 75 L75 83 L78 72' fill='%23f5e462'/%3E%3Cpath d='M20 72 L17 63 M22 72 L24 63' fill='none'/%3E%3Ccircle cx='21' cy='73' r='4' fill='%23ffffff'/%3E%3Cpath d='M78 72 L76 63 M80 72 L83 63' fill='none'/%3E%3Ccircle cx='79' cy='73' r='4' fill='%23ffffff'/%3E%3C!-- Pescoco e Rosto --%3E%3Crect x='46' y='64' width='8' height='8' fill='%23ffffff'/%3E%3Cpath d='M32 38 C32 56 38 66 50 66 C62 66 68 56 68 38 C68 25 60 20 50 20 C40 20 32 25 32 38 Z' fill='%23ffffff'/%3E%3C!-- Franja pontiaguda --%3E%3Cpath d='M26 42 L32 23 L46 15 L66 17 L76 36 L70 46 L63 32 L59 44 L52 31 L46 43 L40 31 L33 45 Z' fill='%234a160c'/%3E%3C!-- Olhos fechados sorrindo --%3E%3Cpath d='M38 45 L43 47 L38 49' fill='none'/%3E%3Cpath d='M62 45 L57 47 L62 49' fill='none'/%3E%3C!-- Sorriso grande --%3E%3Cpath d='M40 53 Q50 63 60 53 Q50 56 40 53 Z' fill='%23ffffff'/%3E%3Cpath d='M44 55 L44 58 M48 56 L48 59 M52 56 L52 59 M56 55 L56 58' stroke-width='1.3'/%3E%3C/g%3E%3C/svg%3E"
+          />
+        </div>
+      </div>
+
+      <div id="toastContentCol" class="msn-content-col">
+        <div id="statusMessage" class="msn-status-box">has just signed in.</div>
+        <div id="optionsRow" class="msn-options-row">
+          <div id="optionsAction" class="msn-options-link">Options</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Toast "acabou de entrar": ?id= pane (para fechar via API) e
+    // ?nome= do contato. Some sozinho apos 8s ou no X — o fechamento
+    // avisa /api/ui/closed e o shell destrói a janela.
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var id = q.get("id") || "";
+      var nome = q.get("nome") || "";
+      if (nome) {
+        document.getElementById("statusMessage").textContent =
+          nome + " has just signed in.";
+      }
+
+      var closing = false;
+      function closeToast() {
+        if (closing) return;
+        closing = true;
+        var el = document.getElementById("toastWindow");
+        el.style.transition = "opacity 0.2s ease, transform 0.2s ease";
+        el.style.opacity = "0";
+        el.style.transform = "translateY(40%)";
+        setTimeout(function () {
+          if (!id) return;
+          fetch("/api/ui/closed", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: id }),
+          }).catch(function () {});
+        }, 200);
+      }
+
+      document.getElementById("toastClose").addEventListener("click", closeToast);
+      document.getElementById("optionsAction").addEventListener("click", function (e) {
+        e.preventDefault();
+      });
+      setTimeout(closeToast, 8000);
+    })();
+  </script>
+</body>
+</html>

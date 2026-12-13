@@ -1,0 +1,113 @@
+package ui
+
+import (
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"stahc/internal/mesh"
+)
+
+// toastCooldown é o intervalo mínimo entre dois avisos "acabou de
+// entrar" para o mesmo contato.
+const toastCooldown = 60 * time.Second
+
+// registerToasts liga a transição offline→online de um contato da
+// agenda ao banner "has just signed in": abre o pane /toast.html (o
+// shell GTK o desenha sem moldura, erguendo-se pouco acima do relógio)
+// e toca o som uh-oh. Só a agenda — peers da malha que não são
+// contatos não geram aviso (como no MSN).
+func registerToasts(srv *mesh.Server, pm *paneManager) {
+	var mu sync.Mutex
+	last := map[string]time.Time{}
+	srv.SetPresenceHook(func(ip string) {
+		if !isContact(srv, ip) {
+			return
+		}
+		id := "toast:" + ip
+		mu.Lock()
+		if t, ok := last[ip]; ok && time.Since(t) < toastCooldown {
+			mu.Unlock()
+			return
+		}
+		if _, open := pm.list()[id]; open {
+			mu.Unlock()
+			return
+		}
+		last[ip] = time.Now()
+		mu.Unlock()
+		name := paneTitle(srv, ip)
+		pm.open(id, "/toast.html?id="+url.QueryEscape(id)+"&nome="+url.QueryEscape(name), name)
+		playUhOh()
+	})
+}
+
+// isContact reports se ip está na agenda local.
+func isContact(srv *mesh.Server, ip string) bool {
+	for _, e := range srv.Contacts() {
+		if contactIP(e) == ip {
+			return true
+		}
+	}
+	return false
+}
+
+// playUhOh toca o som do toast como o usuário da sessão desktop (mesmo
+// caminho dos avisos do notify.go). O mp3 é embutido no binário e
+// materializado em disco uma vez — paplay/gst não tocam de memória.
+func playUhOh() {
+	go func() {
+		path, err := uhOhFile()
+		if err != nil {
+			return
+		}
+		uid, home, username := desktopNotifyIdentity()
+		env := desktopEnv(uid, home)
+		if p, err := exec.LookPath("paplay"); err == nil {
+			runDesktop(username, env, p, path)
+			return
+		}
+		if p, err := exec.LookPath("gst-launch-1.0"); err == nil {
+			runDesktop(username, env, p, "playbin", "uri=file://"+path)
+			return
+		}
+		if p, err := exec.LookPath("ffplay"); err == nil {
+			runDesktop(username, env, p, "-nodisp", "-autoexit", path)
+		}
+	}()
+}
+
+var (
+	uhOhOnce sync.Once
+	uhOhPath string
+	uhOhErr  error
+)
+
+func uhOhFile() (string, error) {
+	uhOhOnce.Do(func() {
+		b, err := webAssets.ReadFile("static/default/sounds/uh-oh.mp3")
+		if err != nil {
+			uhOhErr = err
+			return
+		}
+		// materializa em /tmp (1777,0644): o paplay roda como o
+		// usuário desktop via runuser e não atravessa /root (700)
+		// nem ~/.cache de outro uid
+		p := filepath.Join(os.TempDir(), "stahc-uh-oh.mp3")
+		// regrava se faltando ou com tamanho diferente (trocar o mp3
+		// do repo e rebuildar já atualiza); o remove antes não deixa
+		// symlink plantado em /tmp ser reutilizado
+		if fi, err := os.Stat(p); err != nil || fi.Size() != int64(len(b)) {
+			_ = os.Remove(p)
+			if err := os.WriteFile(p, b, 0o644); err != nil {
+				uhOhErr = err
+				return
+			}
+		}
+		uhOhPath = p
+	})
+	return uhOhPath, uhOhErr
+}

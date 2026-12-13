@@ -54,6 +54,7 @@ type Server struct {
 	releaseSigner   *crypto.Identity          // chave de release local (assina notices)
 	releasePub      string                    // pubkey de release confiável ("" = aceita tudo, PoC)
 	chatHook        func(ChatEvent)           // callback p/ UI (nil = só stderr)
+	presenceHook    func(ipFixo string)       // callback p/ offline→online (nil = só stderr)
 	contacts        *blocks.List              // contatos locais (contacts.json)
 	groups          *blocks.List              // grupos locais (groups.json)
 	groupACLs       map[string]*groupACL      // roster por grupo (GROUP_NOTICE)
@@ -604,6 +605,9 @@ func (s *Server) setOnline(ipFixo string, online bool) {
 	}
 	if (online && !seen) || (seen && prev != online) {
 		fmt.Fprintf(os.Stderr, "presença: %s %s\n", ipFixo, map[bool]string{true: "online", false: "offline"}[online])
+	}
+	if online && seen && !prev && s.presenceHook != nil {
+		s.presenceHook(ipFixo)
 	}
 }
 
@@ -1471,6 +1475,11 @@ type ChatEvent struct {
 // SetChatHook registra callback para mensagens recebidas (MSG_1TO1 e
 // MSG_GROUP). A UI usa para alimentar a janela sem fazer polling.
 func (s *Server) SetChatHook(fn func(ChatEvent)) { s.chatHook = fn }
+
+// SetPresenceHook registra callback quando um peer conhecido transita
+// de offline para online ("acabou de entrar"). A primeira vista após
+// o start não dispara — sem estado prévio não há transição real.
+func (s *Server) SetPresenceHook(fn func(string)) { s.presenceHook = fn }
 
 // SetContacts registra a lista de contatos locais — a UI exibe só eles.
 func (s *Server) SetContacts(l *blocks.List) { s.contacts = l }
