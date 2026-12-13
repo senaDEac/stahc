@@ -54,6 +54,7 @@ type Server struct {
 	releaseSigner   *crypto.Identity          // chave de release local (assina notices)
 	releasePub      string                    // pubkey de release confiável ("" = aceita tudo, PoC)
 	chatHook        func(ChatEvent)           // callback p/ UI (nil = só stderr)
+	messageHook     func(ChatEvent)           // callback p/ toast de mensagem (nil = só stderr)
 	presenceHook    func(ipFixo string)       // callback p/ offline→online (nil = só stderr)
 	contacts        *blocks.List              // contatos locais (contacts.json)
 	groups          *blocks.List              // grupos locais (groups.json)
@@ -470,6 +471,9 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				fmt.Fprintf(os.Stderr, "[%s] %s\n", m.De, m.Texto)
 				if s.chatHook != nil {
 					s.chatHook(ChatEvent{De: m.De, Para: m.Para, Texto: m.Texto})
+				}
+				if s.messageHook != nil {
+					s.messageHook(ChatEvent{De: m.De, Para: m.Para, Texto: m.Texto})
 				}
 				if m.De != "" {
 					s.AddContact(m.De) // remetente vira contato (modelo MSN)
@@ -1475,6 +1479,11 @@ type ChatEvent struct {
 // SetChatHook registra callback para mensagens recebidas (MSG_1TO1 e
 // MSG_GROUP). A UI usa para alimentar a janela sem fazer polling.
 func (s *Server) SetChatHook(fn func(ChatEvent)) { s.chatHook = fn }
+
+// SetMessageHook registra callback para mensagens recebidas que devem
+// gerar um toast desktop (quando a janela do chat não está apta).
+// Mesma dedup de 3s por conversa do SetChatHook.
+func (s *Server) SetMessageHook(fn func(ChatEvent)) { s.messageHook = fn }
 
 // SetPresenceHook registra callback quando um peer conhecido transita
 // de offline para online ("acabou de entrar"). A primeira vista após

@@ -95,7 +95,7 @@ def on_destroy(pid):
 
 def create(pid, pane):
     global order
-    toast = pid.startswith("toast:") or "message.html" in pane.get("url", "")
+    toast = pid.startswith("toast:")
     win = Gtk.Window(title=pane.get("title") or "stahc")
     # janela ARGB transparente: sem o visual RGBA explícito o muffin
     # ignora o alpha e a janela fica sólida/preta

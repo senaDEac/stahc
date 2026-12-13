@@ -15,6 +15,10 @@ import (
 // entrar" para o mesmo contato.
 const toastCooldown = 60 * time.Second
 
+// messageToastCooldown é o intervalo mínimo entre dois avisos de
+// mensagem para a mesma conversa (3s para evitar rajadas).
+const messageToastCooldown = 3 * time.Second
+
 // registerToasts liga a transição offline→online de um contato da
 // agenda ao banner "has just signed in": abre o pane /toast.html (o
 // shell GTK o desenha sem moldura, erguendo-se pouco acima do relógio)
@@ -22,14 +26,17 @@ const toastCooldown = 60 * time.Second
 // contatos não geram aviso (como no MSN).
 func registerToasts(srv *mesh.Server, pm *paneManager) {
 	var mu sync.Mutex
-	last := map[string]time.Time{}
+	lastOnline := map[string]time.Time{}
+	lastMsg := map[string]time.Time{}
+
+	// Toast de "acabou de entrar"
 	srv.SetPresenceHook(func(ip string) {
 		if !isContact(srv, ip) {
 			return
 		}
-		id := "toast:" + ip
+		id := "toast:online:" + ip
 		mu.Lock()
-		if t, ok := last[ip]; ok && time.Since(t) < toastCooldown {
+		if t, ok := lastOnline[ip]; ok && time.Since(t) < toastCooldown {
 			mu.Unlock()
 			return
 		}
@@ -37,10 +44,36 @@ func registerToasts(srv *mesh.Server, pm *paneManager) {
 			mu.Unlock()
 			return
 		}
-		last[ip] = time.Now()
+		lastOnline[ip] = time.Now()
 		mu.Unlock()
 		name := paneTitle(srv, ip)
 		pm.open(id, "/toast.html?id="+url.QueryEscape(id)+"&nome="+url.QueryEscape(name), name)
+		playUhOh()
+	})
+
+	// Toast de mensagem recebida
+	srv.SetMessageHook(func(ev mesh.ChatEvent) {
+		if ev.Texto == "" || ev.De == "" {
+			return
+		}
+		conv := ev.De
+		if ev.Grupo != "" {
+			conv = "grupo:" + ev.Grupo
+		}
+		id := "toast:msg:" + conv
+		mu.Lock()
+		if t, ok := lastMsg[conv]; ok && time.Since(t) < messageToastCooldown {
+			mu.Unlock()
+			return
+		}
+		if _, open := pm.list()[id]; open {
+			mu.Unlock()
+			return
+		}
+		lastMsg[conv] = time.Now()
+		mu.Unlock()
+		name := paneTitle(srv, ev.De)
+		pm.open(id, "/message.html?id="+url.QueryEscape(conv)+"&nome="+url.QueryEscape(name), name)
 		playUhOh()
 	})
 }
