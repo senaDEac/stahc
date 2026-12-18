@@ -147,6 +147,29 @@ Documentado em 17/dez/2026 após depuração: sem estes pontos a UI "não aparec
 - **`HOME` do nó NÃO é exportado**: o processo roda como root e usa `/root/.config/stahc` (identidade/contatos do membro); o ambiente gráfico vai apenas para os processos filhos.
 - **Verificação pós-launch**: o script procura `ui web em http://...` no log do nó e faz `curl /api/state`; se `STAHC_WEB_ADDR` estiver ocupada, o binário cai para porta efêmera em vez de ficar sem UI.
 
+## Política de checagem pós-mudança
+
+Depois de qualquer mudança em `internal/ui/`, `scripts/bin/` ou código de nó, **rodar antes de declarar pronto**:
+
+```bash
+bash scripts/bin/stahc-verify.sh
+```
+
+O script valida (exit ≠ 0 se houver falha):
+
+- **git**: working tree sem mudanças não commitadas (fora `__pycache__`) e sincronizado com `origin` — nada de "funciona mas não commitou";
+- **mínimos de janela**: `PANE_MIN` presente em `shell.py` e tabela em `docs/ui-especificacoes.md` (piso fixo por tipo: contacts 300×200, chats 490×470, toast 328×118 — o `shell.geom.json` é só restauração de posição/tamanho, **nunca** fonte de mínimo);
+- **build**: `bin/stahc-vine`/`bin/stahc-uno` mais novos que `shell.py`, `webui.go`, `webview_linux.go` — rebuild pendente é falha;
+- **vine**: `stahc-vine join` com `-ui`, web UI respondendo em `127.0.0.1:38306`, **exatamente 1** shell GTK (`python3 /tmp/stahc-shell*`) — shells duplicados competem pelas mesmas panes;
+- **uno** (via ssh): idem para `stahc-uno seed` e `127.0.0.1:38305`;
+- **geom**: `shell.geom.json` das duas máquinas parseia e tem tamanhos ≥ 200×200.
+
+Regras derivadas:
+
+- Mudança em `internal/ui/**` embutida no binário ⇒ **rebuild + relaunch dos DOIS nós** (shell.py vai por `go:embed`) + verify.
+- Se o verify acusar shell duplicado: `pkill -f 'stahc-shell'` nos dois lados e relançar — órfãos de nós mortos reconectam na porta da API nova e abrem janelas em dobro.
+- Falha de ssh no verify ⇒ tratar como "uno não verificável", não como sucesso — checar tailnet antes.
+
 ## Nós stahc (TUN) — coordenação obrigatória
 
 Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir nós stahc em paralelo com atividade no outro lado** — dois lados reiniciando juntos causaram iface TUN morta e bind conflict (incidente já ocorrido 3x).

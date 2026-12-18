@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# stahc-verify.sh — checagem pós-mudança (UI, scripts, malha).
+# Valida: git limpo, nós -ui nos dois lados, web UI no ar, shell único
+# por máquina, geom.json são, binários mais novos que o código-fonte.
+# Uso: bash scripts/bin/stahc-verify.sh   (roda no vine; uno via ssh)
+set -uo pipefail
+cd "$(dirname "$0")/../.." || exit 1
+
+PASS=0; FAIL=0; WARN=0
+ok()   { PASS=$((PASS+1)); echo "  ✅ $1"; }
+bad()  { FAIL=$((FAIL+1)); echo "  ❌ $1"; }
+warn() { WARN=$((WARN+1)); echo "  ⚠️  $1"; }
+hdr()  { echo "== $1 =="; }
+
+echo "stahc-verify — $(date '+%F %T')"
+
+# ---------- 1. Git: mudanças relevantes devem estar commitadas ----------
+hdr "git"
+dirty=$(git status --porcelain | grep -v '__pycache__' || true)
+if [ -z "$dirty" ]; then
+  ok "working tree limpo (sem mudanças não commitadas)"
+else
+  bad "mudanças não commitadas:"
+  echo "$dirty" | sed 's/^/       /'
+fi
+behind=$(git rev-list --count HEAD..@{u} 2>/dev/null || echo "?")
+ahead=$(git rev-list --count @{u}..HEAD 2>/dev/null || echo "?")
+[ "$behind" = "0" ] && [ "$ahead" = "0" ] && ok "sincronizado com origin" \
+  || warn "divergência com origin (behind=$behind ahead=$ahead) — push pendente?"
+
+# ---------- 2. Piso mínimo fixo presente no código e na doc ----------
+hdr "tamanhos mínimos"
+grep -q 'PANE_MIN' internal/ui/shell.py \
+  && ok "PANE_MIN definido em shell.py" \
+  || bad "PANE_MIN ausente em shell.py"
+grep -q 'Mínimo' docs/ui-especificacoes.md \
+  && ok "mínimos documentados em docs/ui-especificacoes.md" \
+  || bad "docs/ui-especificacoes.md sem tabela de mínimos"
+
+# ---------- 3. Binários mais novos que o fonte ----------
+hdr "build"
+for b in bin/stahc-vine bin/stahc-uno; do
+  [ -f "$b" ] || { bad "$b não existe"; continue; }
+  stale=""
+  for src in internal/ui/shell.py internal/ui/webui.go internal/ui/webview_linux.go; do
+    [ "$src" -nt "$b" ] && stale="$stale $src"
+  done
+  [ -z "$stale" ] && ok "$b atualizado" || bad "$b MAIS VELHO que:$stale — rebuild pendente"
+done
+
+# ---------- 4. Vine: nó -ui, web, shell único ----------
+hdr "vine (stahc3 join)"
+if pgrep -f 'bin/stahc-vine join' >/dev/null; then
+  ok "processo stahc-vine join rodando"
+  pgrep -af 'bin/stahc-vine join' | grep -q -- '-ui' \
+    && ok "lançado com -ui" || bad "SEM flag -ui"
+else
+  bad "stahc-vine join NÃO está rodando"
+fi
+curl -sf -m 3 http://127.0.0.1:38306/api/state >/dev/null \
+  && ok "web UI responde em 127.0.0.1:38306" \
+  || bad "web UI 38306 sem resposta"
+# conta só o python do shell (o wrapper runuser também casa no -f)
+nsh=$(pgrep -u sena -fc 'python3 /tmp/stahc-shell.*38306' || true)
+[ "$nsh" = "1" ] && ok "1 shell GTK ativo (38306)" \
+  || bad "shells GTK na 38306: $nsh (esperado 1 — duplicados competem pelas panes)"
+
+# ---------- 5. Uno: nó -ui, web, shell único (via ssh) ----------
+hdr "unoserver (stahc0 seed)"
+uno=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver '
+  pgrep -af "bin/stahc-uno seed" | head -1
+  curl -sf -m 3 http://127.0.0.1:38305/api/state >/dev/null && echo WEB-OK || echo WEB-FAIL
+  echo "shells:$(pgrep -u sena -fc "python3 /tmp/stahc-shell.*38305" || true)"
+' 2>/dev/null)
+if [ -z "$uno" ]; then
+  bad "ssh unoserver falhou ou sem resposta"
+else
+  echo "$uno" | grep -q 'stahc-uno seed' && echo "$uno" | grep -q -- '-ui' \
+    && ok "stahc-uno seed rodando com -ui" || bad "nó uno ausente ou sem -ui"
+  echo "$uno" | grep -q 'WEB-OK' \
+    && ok "web UI responde em 127.0.0.1:38305" \
+    || bad "web UI 38305 sem resposta"
+  nsh=$(echo "$uno" | grep -o 'shells:[0-9]*' | cut -d: -f2)
+  [ "$nsh" = "1" ] && ok "1 shell GTK ativo (38305)" \
+    || bad "shells GTK na 38305: ${nsh:-?} (esperado 1)"
+fi
+
+# ---------- 6. Geometria salva são ----------
+hdr "shell.geom.json"
+for f in /home/sena/.config/stahc/shell.geom.json; do
+  python3 - "$f" <<'PY' && ok "geom vine são" || bad "geom vine inválido: $f"
+import json,sys
+d=json.load(open(sys.argv[1]))
+assert d and all(len(v)==4 and v[2]>=200 and v[3]>=200 for v in d.values())
+PY
+done
+ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  'python3 -c "import json;d=json.load(open(\"/home/sena/.config/stahc/shell.geom.json\"));assert d and all(len(v)==4 and v[2]>=200 and v[3]>=200 for v in d.values())"' \
+  2>/dev/null && ok "geom uno são" || bad "geom uno inválido"
+
+# ---------- resumo ----------
+echo
+echo "== resultado: $PASS ok, $WARN avisos, $FAIL falhas =="
+[ "$FAIL" -eq 0 ]
