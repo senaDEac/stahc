@@ -81,6 +81,49 @@ def http(path, obj=None):
     return json.loads(body) if body else {}
 
 
+TOAST_W, TOAST_H, TOAST_GAP = 328, 118, 6
+
+
+def _toast_seq(pid):
+    # ids toast:msg:<conv>:<seq> carregam a ordem de chegada; demais
+    # toasts (ex.: presença, cujo ip termina em dígito) entram como 0
+    if not pid.startswith("toast:msg:"):
+        return 0
+    tail = pid.rsplit(":", 1)[-1]
+    return int(tail) if tail.isdigit() else 0
+
+
+def restack_toasts():
+    # Pilha de toasts no canto inferior direito: o MAIS NOVO fica em
+    # baixo e os antigos sobem. Ordena pelo seq do id — o paneManager
+    # devolve map sem ordem estável e dois toasts podem nascer no
+    # mesmo tick do sync.
+    pids = sorted(
+        (p for p in wins if p.startswith("toast:")),
+        key=_toast_seq,
+    )
+    if not pids:
+        return
+    try:
+        scr = Gdk.Screen.get_default()
+        wa = scr.get_monitor_workarea(scr.get_primary_monitor())
+    except Exception:
+        return
+    n = len(pids)
+    for i, pid in enumerate(pids):
+        win = wins.get(pid)
+        if win is None:
+            continue
+        slot = n - 1 - i  # 0 = embaixo (mais novo); maiores = mais alto
+        try:
+            win.move(
+                wa.x + wa.width - TOAST_W - 10,
+                wa.y + wa.height - TOAST_H - 10 - slot * (TOAST_H + TOAST_GAP),
+            )
+        except Exception:
+            pass
+
+
 def on_destroy(pid):
     def _h(_w):
         wins.pop(pid, None)
@@ -88,6 +131,8 @@ def on_destroy(pid):
             http("/api/ui/closed", {"id": pid})
         except Exception:
             pass
+        if pid.startswith("toast:"):
+            restack_toasts()
         if not wins:
             Gtk.main_quit()
     return _h
@@ -170,19 +215,10 @@ def create(pid, pane):
     win.connect("destroy", on_destroy(pid))
     wins[pid] = win
     if toast:
-        # canto inferior direito da área de trabalho (exclui o painel
-        # com o relógio); empilha banners simultâneos para cima
-        try:
-            scr = win.get_screen()
-            wa = scr.get_monitor_workarea(scr.get_primary_monitor())
-            n = sum(1 for k in wins if k.startswith("toast:")) - 1
-            win.move(
-                wa.x + wa.width - 328 - 10,
-                wa.y + wa.height - 118 - 10 - max(0, n) * 124,
-            )
-        except Exception:
-            pass
+        # posição final vem do restack_toasts (mais novo embaixo,
+        # antigos sobem); aqui só um chute inicial antes do map
         win.show_all()
+        restack_toasts()
         return
     # restaura geometria salva desta pane antes de mapear — depois do
     # show_all o WM pode ignorar move/resize programatico (sfrega faz

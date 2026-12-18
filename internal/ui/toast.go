@@ -1,11 +1,13 @@
 package ui
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"stahc/internal/mesh"
@@ -26,6 +28,7 @@ const messageToastCooldown = 3 * time.Second
 // contatos não geram aviso (como no MSN).
 func registerToasts(srv *mesh.Server, pm *paneManager) {
 	var mu sync.Mutex
+	var msgSeq atomic.Int64
 	lastOnline := map[string]time.Time{}
 	lastMsg := map[string]time.Time{}
 
@@ -60,18 +63,18 @@ func registerToasts(srv *mesh.Server, pm *paneManager) {
 		if ev.Grupo != "" {
 			conv = "grupo:" + ev.Grupo
 		}
-		id := "toast:msg:" + conv
 		mu.Lock()
 		if t, ok := lastMsg[conv]; ok && time.Since(t) < messageToastCooldown {
 			mu.Unlock()
 			return
 		}
-		if _, open := pm.list()[id]; open {
-			mu.Unlock()
-			return
-		}
 		lastMsg[conv] = time.Now()
 		mu.Unlock()
+		// id único por mensagem: cada mensagem ganha um card próprio
+		// (o shell empilha os toasts e os antigos sobem). O seq no id
+		// preserva a ordem de chegada — o /api/ui/panes devolve map sem
+		// ordem estável.
+		id := fmt.Sprintf("toast:msg:%s:%d", conv, msgSeq.Add(1))
 		name := paneTitle(srv, ev.De)
 		pm.open(id, "/message.html?conv="+url.QueryEscape(conv)+
 			"&pane="+url.QueryEscape(id)+"&nome="+url.QueryEscape(name), name)
