@@ -121,17 +121,26 @@ os próprios nós para limpar o bucket (impacto limitado: só atrasa).
 **Gatilho**: abuso real observado em produção. Solução: persistir
 contadores no `group_acl.json`-like state ou no disco cifrado.
 
-## 11. Overlay WG sem tráfego de dados (só handshake)
+## 11. ~~Overlay WG sem tráfego de dados~~ — RESOLVIDO (18/dez/2026)
 
-**Estado**: o túnel WireGuard entre os nós completa handshake UDP
-(visto via tcpdump: initiation/response/keepalive em 51820↔51824 via
-tailscale), mas **nenhum pacote IP atravessa o TUN** — RX=0 nos dois
-lados. Presença/chat hoje funcionam pelo fallback tailscale
-(`dialPeer`/`peerAddrs` + listeners extras), então o impacto visível é
-nulo entre vine↔uno.
+**Resolvido**: o overlay WG agora transporta dados nos dois sentidos
+(ping/TCP entre ip_fixo confirmado; `stahc-verify.sh` seção 8 virou
+checagem permanente). As causas raiz eram três, empilhadas:
 
-**Gatilho**: precisar do overlay WG de verdade — ex.: peer sem
-Tailscale, ip_fixo fd00:57ac::* voltando a ser roteado, ou >2 máquinas
-sem tailnet. Investigar allowed_ips/rotação de sessão do wireguard-go
-(e por que o inner src fd7a:* não volta pelo stahc* quando a rota
-prefere tailscale0).
+1. **Launcher stale no uno**: `/mnt/usuarios/.../uno-launch-stahc.sh`
+   estava desatualizado e subia o seed **sem `-endpoint`** →
+   `self.Endpoint=""` → peers nunca configuravam o peer WG.
+2. **Tailscale sequestrava o retorno**: `ip -6 rule lookup 52` (pref
+   5270) roteava `fd7a:115c:a1e0::/48` inteiro por `tailscale0`,
+   incluindo o ip_fixo do vine → handshake ok, resposta pelo caminho
+   errado → RX=0. Fix em `AddRoute`: `ip -6 rule ... lookup main
+   pref 5200` por rota /128 de membro.
+3. **`netlink.RuleAdd` não serve para ip rule**: serializa a tabela
+   em `rtm_table` em vez de `FRA_TABLE` → EINVAL. `ensureRule` usa
+   iproute2 via exec.
+
+O fallback tailscale da malha ficou **dormente** (só entra se o WG
+cair). Restou como dívida pequena: peers stale no state dos nós
+(`fd00:57ac::1`, `::103`, `::106`, `::107`, `fd7a:...3300-3305`,
+`::803c`) geram retries de handshake eternos — barulho inofensivo;
+limpar `members`/`peers` dos state files se incomodar.

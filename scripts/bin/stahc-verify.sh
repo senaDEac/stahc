@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# stahc-verify.sh — checagem pós-mudança (UI, scripts, malha).
+# stahc-verify.sh — checagem pós-mudança (UI, scripts, malha, WG).
 # Valida: git limpo, nós -ui nos dois lados, web UI no ar, shell único
-# por máquina, geom.json são, binários mais novos que o código-fonte.
+# por máquina, geom.json são, binários mais novos que o código-fonte,
+# presença bidirecional e overlay WireGuard transportando dados.
 # Uso: bash scripts/bin/stahc-verify.sh   (roda no vine; uno via ssh)
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
@@ -45,11 +46,9 @@ grep -q 'Mínimo' docs/ui-especificacoes.md \
 hdr "build"
 for b in bin/stahc-vine bin/stahc-uno; do
   [ -f "$b" ] || { bad "$b não existe"; continue; }
-  stale=""
-  for src in internal/ui/shell.py internal/ui/webui.go internal/ui/webview_linux.go; do
-    [ "$src" -nt "$b" ] && stale="$stale $src"
-  done
-  [ -z "$stale" ] && ok "$b atualizado" || bad "$b MAIS VELHO que:$stale — rebuild pendente"
+  stale=$( { find cmd internal -name '*.go'; echo internal/ui/shell.py; } \
+    2>/dev/null | while read -r f; do [ "$f" -nt "$b" ] && echo "$f"; done | tr '\n' ' ')
+  [ -z "$stale" ] && ok "$b atualizado" || bad "$b MAIS VELHO que: $stale— rebuild pendente"
 done
 
 # ---------- 4. Vine: nó -ui, web, shell único ----------
@@ -88,6 +87,15 @@ else
   [ "$nsh" = "1" ] && ok "1 shell GTK ativo (38305)" \
     || bad "shells GTK na 38305: ${nsh:-?} (esperado 1)"
 fi
+
+# script de launch no uno roda de /mnt/usuarios/... (cópia local,
+# não o repo via SSHFS) — drift já causou seed sem -endpoint (WG morto)
+local_sum=$(md5sum scripts/bin/uno-launch-stahc.sh | cut -d' ' -f1)
+remote_sum=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  'md5sum /mnt/usuarios/Dados/projetos/scripts/bin/uno-launch-stahc.sh 2>/dev/null | cut -d" " -f1' 2>/dev/null)
+[ -n "$remote_sum" ] && [ "$local_sum" = "$remote_sum" ] \
+  && ok "uno-launch-stahc.sh sincronizado com /mnt" \
+  || bad "uno-launch-stahc.sh diverge da cópia /mnt (local=$local_sum remoto=${remote_sum:-?}) — o launch usa a cópia local!"
 
 # ---------- 6. Persistência de posição+tamanho das janelas ----------
 # shell.geom.json deve ter, por pane, [x, y, w, h] (ou +flag de
@@ -194,6 +202,26 @@ print("vine->uno:%s uno->vine:%s" % (sees(v,u), sees(u,v)))
     *) bad "presença assimétrica: $pres (um lado vê o outro vermelho)" ;;
   esac
 fi
+
+# ---------- 8. Overlay WireGuard carrega dados (não só handshake) ----------
+# ip_fixo dos peers só é alcançável DENTRO do túnel WG stahc —
+# ping ok prova que pacotes IP atravessam o TUN nos dois sentidos.
+# (Presença verde sozinha não basta: o fallback tailscale a mascara.)
+hdr "overlay WireGuard"
+ping -6 -c1 -W3 fd00:57ac::2 >/dev/null 2>&1 \
+  && ok "vine -> fd00:57ac::2 (stahc0) via WG" \
+  || bad "ping fd00:57ac::2 falhou — overlay WG sem dados (vine->uno)"
+ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  'ping -6 -c1 -W3 fd7a:115c:a1e0::b436:3306 >/dev/null 2>&1' \
+  && ok "uno -> fd7a:115c:a1e0::b436:3306 (stahc3) via WG" \
+  || bad "ping fd7a:115c:a1e0::b436:3306 falhou no uno — overlay WG sem dados (uno->vine)"
+# ip_fixo em range tailscale precisa de ip rule -> main, senão o
+# retorno sai por tailscale0 (regra 5270->tabela 52) e o túnel fica
+# assimétrico. AddRoute cria a regra automaticamente (pref 5200).
+ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  'ip -6 rule show | grep -q "to fd7a:115c:a1e0::b436:3306 .*lookup main"' \
+  && ok "uno: ip rule do ip_fixo do vine -> main (roteamento WG simétrico)" \
+  || bad "uno: falta ip rule p/ fd7a:115c:a1e0::b436:3306 — retorno pode sair por tailscale0"
 
 # ---------- resumo ----------
 echo
