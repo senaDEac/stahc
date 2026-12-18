@@ -82,14 +82,14 @@ def http(path, obj=None):
 
 
 TOAST_W = 328
-TOAST_STEP = 30  # quanto o card "aposenta" sobe — fica congelado aí
+TOAST_STEP = 5  # deslocamento diagonal por nível: -5px x e -5px y
 
-# slot de cada toast: 0 = embaixo (card atual, visível inteiro);
-# 1 = aposentado (todos ocupam a MESMA posição 30px acima — só o topo
-# do mais recente da pilha aparece). Uma vez aposentado, nunca mais
-# se mexe; só volta ao slot 0 se for promovido quando o card de baixo
-# fecha.
-toast_slot = {}
+# Pilha de toasts estilo "baralho": o mais novo fica na posição
+# original (canto inferior direito); cada cartão mais antigo fica
+# TOAST_STEP px acima e à esquerda do seguinte — um filete de 5px
+# espreita por carta. A ordem é a de chegada (mais antigo -> mais
+# novo); os antigos ficam ATRÁS na ordem de janelas (criação).
+toast_stack = []
 
 
 def _toast_area():
@@ -102,53 +102,45 @@ def _toast_area():
         return None, None
 
 
-def place_toast(pid, slot):
-    # NÃO usar WindowTypeHint.NOTIFICATION: o muffin (Cinnamon)
-    # posiciona janelas desse tipo sozinho e ignora move() — com
-    # UTILITY + decorated(False) o cliente controla a posição.
+def restack_toasts():
+    # Posiciona a pilha: índice 0 (mais novo) na posição original;
+    # cada nível a mais sobe e recua 5px. Recalculada a cada
+    # criação/fechamento — fechar um card do meio reflui os de trás.
     x, wa_bottom = _toast_area()
-    win = wins.get(pid)
-    if x is None or win is None:
+    if x is None or not toast_stack:
         return
-    try:
-        _w, h = win.get_size()
-    except Exception:
-        h = 118
-    if h < 40:
-        h = 118
-    # slot 0: cola embaixo; slot 1: 30px acima do slot 0
-    win.move(x, wa_bottom - h - 10 - (TOAST_STEP if slot else 0))
-
-
-def toast_bottom_pid():
-    for pid in wins:
-        if pid.startswith("toast:") and toast_slot.get(pid) == 0:
-            return pid
-    return None
+    n = len(toast_stack)
+    for i, pid in enumerate(toast_stack):
+        win = wins.get(pid)
+        if win is None:
+            continue
+        rank = n - 1 - i  # 0 = mais novo; maiores = mais antigos
+        try:
+            _w, h = win.get_size()
+        except Exception:
+            h = 118
+        if h < 40:
+            h = 118
+        try:
+            win.move(
+                x - TOAST_STEP * rank,
+                wa_bottom - h - 10 - TOAST_STEP * rank,
+            )
+        except Exception:
+            pass
 
 
 def on_destroy(pid):
     def _h(_w):
         wins.pop(pid, None)
-        toast_slot.pop(pid, None)
+        if pid in toast_stack:
+            toast_stack.remove(pid)
         try:
             http("/api/ui/closed", {"id": pid})
         except Exception:
             pass
         if pid.startswith("toast:"):
-            # se o card de baixo fechou, o mais recente da pilha
-            # aposentada desce para virar o card visível
-            old = toast_bottom_pid()
-            if old is None:
-                for p in reversed(list(wins)):
-                    if p.startswith("toast:") and toast_slot.get(p) == 1:
-                        toast_slot[p] = 0
-                        place_toast(p, 0)
-                        try:
-                            wins[p].get_window().raise_()
-                        except Exception:
-                            pass
-                        break
+            restack_toasts()
         if not wins:
             Gtk.main_quit()
     return _h
@@ -241,20 +233,12 @@ def create(pid, pane):
         win.connect("delete-event", on_delete_contacts)
     wins[pid] = win
     if toast:
-        # quem estava embaixo aposenta: sobe 30px UMA vez e congela.
-        # O novo assume o slot 0 (embaixo, visível inteiro). A ordem
-        # de criação já dá o z-order certo: o novo fica no topo e o
-        # recém-aposentado acima dos mais antigos da pilha.
-        old = toast_bottom_pid()
-        if old is not None and old != pid:
-            toast_slot[old] = 1
-            place_toast(old, 1)
-        toast_slot[pid] = 0
+        # pilha "baralho": o novo entra na posição original e os
+        # anteriores sobem/recua 5px por nível (restack recalcula
+        # tudo). O raise garante o novo NA FRENTE da pilha.
+        toast_stack.append(pid)
         win.show_all()
-        place_toast(pid, 0)
-        # garante que o card novo fique NA FRENTE da pilha — sem
-        # raise explícito o muffin pode deixá-lo atrás dos
-        # aposentados (keep_above igual deixa a ordem ambígua)
+        restack_toasts()
         try:
             win.get_window().raise_()
         except Exception:

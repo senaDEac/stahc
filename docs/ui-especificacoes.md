@@ -43,16 +43,16 @@ Separado do mínimo, `~/.config/stahc/shell.geom.json` guarda a
   janela de chat da conversa (`POST /api/ui/open`) e fecha o toast; o X
   fecha sem abrir. **Cada mensagem gera um card novo** (id único por
   seq, mesmo com card/chat da conversa já aberto) e toca o som uh-oh.
-- **Pilha de toasts** (`shell.py`, `toast_slot`/`place_toast`): o card
-  mais novo fica **embaixo, visível inteiro**; quando outro chega, o
-  anterior **sobe 30px uma única vez e congela** — todos os
-  aposentados ocupam a **mesma posição** 30px acima (só a faixa de 30px
-  do mais recente da pilha aparece; os mais antigos ficam escondidos
-  atrás, na ordem de quem subiu por último). Quando o card de baixo
-  fecha, o aposentado mais recente **desce** para o slot de baixo.
-  Implementação: `WindowTypeHint.UTILITY` (não `NOTIFICATION` — o
-  muffin/Cinnamon reposiciona janelas NOTIFICATION e ignora `move()`
-  do cliente) + `decorated(False)`, `keep_above`, `skip_taskbar`,
+- **Pilha de toasts** (`shell.py`, `toast_stack`/`restack_toasts`):
+  estilo "baralho" — o card mais novo fica na **posição original**
+  (canto inferior direito) e cada cartão mais antigo é colocado
+  **5px acima e 5px à esquerda** do seguinte, sucessivamente (um
+  filete de 5px espreita por carta). Os antigos ficam atrás na ordem
+  de janelas. `restack_toasts` recalcula a cada criação/fechamento —
+  fechar um card do meio reflui os de trás. Implementação:
+  `WindowTypeHint.UTILITY` (não `NOTIFICATION` — o muffin/Cinnamon
+  reposiciona janelas NOTIFICATION e ignora `move()` do cliente) +
+  `decorated(False)`, `keep_above`, `skip_taskbar`,
   `accept_focus(False)`, `stick`.
 - O id do pane vai no parâmetro `pane` (o `conv` é só para abrir o
   chat) — bug histórico: a página postava `conv` no `/api/ui/closed`,
