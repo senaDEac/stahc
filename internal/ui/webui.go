@@ -554,6 +554,21 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 
+	// /api/quit encerra o processo do nó (diálogo "Sair do stahc" do
+	// shell). Responde antes de sair para o POST completar; o shell
+	// detecta a API fora do ar e morre junto (~8s sem resposta).
+	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			os.Exit(0)
+		}()
+	})
+
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)

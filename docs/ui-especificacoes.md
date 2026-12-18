@@ -58,6 +58,12 @@ Separado do mínimo, `~/.config/stahc/shell.geom.json` guarda a
   chat) — bug histórico: a página postava `conv` no `/api/ui/closed`,
   o pane nunca saía do `paneManager` e a dedup suprimia todos os
   toasts seguintes da conversa.
+- **Fechar a janela de contatos** abre diálogo "Sair do stahc?"
+  (`delete-event` no `shell.py`): **Sair** → `POST /api/quit` encerra
+  o nó (offline p/ todos; o shell morre ~8s depois sem API); **Segundo
+  plano** → janela fecha e não reabre, nó segue na malha (toasts e
+  sons continuam; chats abrem pelo clique no toast); **Cancelar** →
+  não fecha. Fechar qualquer outra janela só fecha o pane.
 - **Notificação desktop (`notify-send`) removida** (18/dez/2026): o
   aviso é só o toast nativo + som uh-oh. `/api/notify` continua
   existindo para renderizar HTML de toast sob demanda, mas não dispara

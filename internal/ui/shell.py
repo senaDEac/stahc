@@ -144,6 +144,10 @@ def on_destroy(pid):
                     if p.startswith("toast:") and toast_slot.get(p) == 1:
                         toast_slot[p] = 0
                         place_toast(p, 0)
+                        try:
+                            wins[p].get_window().raise_()
+                        except Exception:
+                            pass
                         break
         if not wins:
             Gtk.main_quit()
@@ -233,6 +237,8 @@ def create(pid, pane):
     if url:
         web.load_uri(url)
     win.connect("destroy", on_destroy(pid))
+    if pid == "contacts":
+        win.connect("delete-event", on_delete_contacts)
     wins[pid] = win
     if toast:
         # quem estava embaixo aposenta: sobe 30px UMA vez e congela.
@@ -246,6 +252,13 @@ def create(pid, pane):
         toast_slot[pid] = 0
         win.show_all()
         place_toast(pid, 0)
+        # garante que o card novo fique NA FRENTE da pilha — sem
+        # raise explícito o muffin pode deixá-lo atrás dos
+        # aposentados (keep_above igual deixa a ordem ambígua)
+        try:
+            win.get_window().raise_()
+        except Exception:
+            pass
         return
     # restaura geometria salva desta pane antes de mapear — depois do
     # show_all o WM pode ignorar move/resize programatico (sfrega faz
@@ -262,6 +275,40 @@ def create(pid, pane):
 
 
 fails = 0
+contacts_suppressed = False
+
+
+def on_delete_contacts(win, _event):
+    # Fechar a janela principal = decisão: sair do app (nó morre,
+    # offline p/ todos) ou continuar em segundo plano (nó segue na
+    # malha, janela não reabre). Cancelar bloqueia o fechamento.
+    global contacts_suppressed
+    dlg = Gtk.MessageDialog(
+        win,
+        Gtk.DialogFlags.MODAL,
+        Gtk.MessageType.QUESTION,
+        Gtk.ButtonsType.NONE,
+        "Sair do stahc?",
+    )
+    dlg.format_secondary_text(
+        "Sair encerra o nó — você fica offline para todos. "
+        "Segundo plano mantém o nó ativo sem janela."
+    )
+    dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+    dlg.add_button("Segundo plano", Gtk.ResponseType.NO)
+    dlg.add_button("Sair", Gtk.ResponseType.YES)
+    resp = dlg.run()
+    dlg.destroy()
+    if resp == Gtk.ResponseType.YES:
+        try:
+            http("/api/quit", {})
+        except Exception:
+            pass
+        return False
+    if resp == Gtk.ResponseType.NO:
+        contacts_suppressed = True
+        return False
+    return True
 
 
 def sync():
@@ -280,6 +327,8 @@ def sync():
         return True
     for pid, pane in panes.items():
         if pid not in wins:
+            if pid == "contacts" and contacts_suppressed:
+                continue
             try:
                 create(pid, pane)
             except Exception:
