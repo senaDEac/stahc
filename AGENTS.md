@@ -189,7 +189,7 @@ e empurra commits locais. Para checar sem commitar, rode
 O verify (`scripts/bin/stahc-verify.sh`) valida (exit ≠ 0 se houver falha):
 
 - **git**: working tree sem mudanças não commitadas (fora `__pycache__`) e sincronizado com `origin` — nada de "funciona mas não commitou";
-- **mínimos de janela**: `PANE_MIN` presente em `shell.py` e tabela em `docs/ui-especificacoes.md` (piso fixo por tipo: contacts 300×200, chats 490×470, toast 328×118 — o `shell.geom.json` é só restauração de posição/tamanho, **nunca** fonte de mínimo);
+- **mínimos de janela**: `PANE_MIN` presente em `shell.py` e tabela em `docs/ui-especificacoes.md` (piso fixo por tipo: contacts 300×200, chats 490×470, toast 328×118 — o `shell.geom.json` é só restauração de posição/tamanho, **nunca** fonte de mínimo); pilha de toasts "baralho" com `TOAST_STEP = 10` e `restack_toasts` + regra documentada;
 - **build**: `bin/stahc-vine`/`bin/stahc-uno` mais novos que `shell.py`, `webui.go`, `webview_linux.go` — rebuild pendente é falha;
 - **vine**: `stahc-vine join` com `-ui`, web UI respondendo em `127.0.0.1:38306`, **exatamente 1** shell GTK (`python3 /tmp/stahc-shell*`) — shells duplicados competem pelas mesmas panes;
 - **uno** (via ssh): idem para `stahc-uno seed` e `127.0.0.1:38305`;

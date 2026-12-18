@@ -42,6 +42,15 @@ grep -q 'PANE_MIN' internal/ui/shell.py \
 grep -q 'Mínimo' docs/ui-especificacoes.md \
   && ok "mínimos documentados em docs/ui-especificacoes.md" \
   || bad "docs/ui-especificacoes.md sem tabela de mínimos"
+# pilha de toasts "baralho": passo diagonal de 10px por nível
+# (TOAST_STEP em shell.py + descrição na doc)
+grep -q 'TOAST_STEP = 10' internal/ui/shell.py \
+  && grep -q 'restack_toasts' internal/ui/shell.py \
+  && ok "pilha de toasts com passo de 10px (TOAST_STEP)" \
+  || bad "shell.py sem TOAST_STEP=10/restack_toasts (pilha baralho)"
+grep -q '10px' docs/ui-especificacoes.md \
+  && ok "pilha de toasts documentada (10px)" \
+  || bad "docs/ui-especificacoes.md sem a regra de 10px da pilha"
 
 # ---------- 3. Binários mais novos que o fonte ----------
 hdr "build"
