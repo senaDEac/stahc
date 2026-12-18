@@ -149,13 +149,20 @@ Documentado em 17/dez/2026 após depuração: sem estes pontos a UI "não aparec
 
 ## Política de checagem pós-mudança
 
-Depois de qualquer mudança em `internal/ui/`, `scripts/bin/` ou código de nó, **rodar antes de declarar pronto**:
+Depois de **qualquer feature implementada**, repetir a lista de
+checagem e, se passar, commitar e dar push **automaticamente**:
 
 ```bash
-bash scripts/bin/stahc-verify.sh
+bash scripts/bin/stahc-ship.sh "tipo(escopo): descrição da feature"
 ```
 
-O script valida (exit ≠ 0 se houver falha):
+O `stahc-ship.sh` faz: verify → commit de tudo (menos `__pycache__`)
+→ push → verify final. Se o verify falhar, **nada é commitado** —
+corrija a regressão primeiro. Sem mudanças pendentes ele só verifica
+e empurra commits locais. Para checar sem commitar, rode
+`bash scripts/bin/stahc-verify.sh` isolado.
+
+O verify (`scripts/bin/stahc-verify.sh`) valida (exit ≠ 0 se houver falha):
 
 - **git**: working tree sem mudanças não commitadas (fora `__pycache__`) e sincronizado com `origin` — nada de "funciona mas não commitou";
 - **mínimos de janela**: `PANE_MIN` presente em `shell.py` e tabela em `docs/ui-especificacoes.md` (piso fixo por tipo: contacts 300×200, chats 490×470, toast 328×118 — o `shell.geom.json` é só restauração de posição/tamanho, **nunca** fonte de mínimo);

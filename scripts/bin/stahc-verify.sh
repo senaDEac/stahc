@@ -15,6 +15,9 @@ hdr()  { echo "== $1 =="; }
 echo "stahc-verify — $(date '+%F %T')"
 
 # ---------- 1. Git: mudanças relevantes devem estar commitadas ----------
+# STAHC_VERIFY_SKIP_GIT=1 pula esta seção (usado pelo stahc-ship.sh,
+# que commita DEPOIS do verify — tree suja é o estado esperado ali)
+if [ -z "${STAHC_VERIFY_SKIP_GIT:-}" ]; then
 hdr "git"
 dirty=$(git status --porcelain | grep -v '__pycache__' || true)
 if [ -z "$dirty" ]; then
@@ -27,6 +30,7 @@ behind=$(git rev-list --count HEAD..@{u} 2>/dev/null || echo "?")
 ahead=$(git rev-list --count @{u}..HEAD 2>/dev/null || echo "?")
 [ "$behind" = "0" ] && [ "$ahead" = "0" ] && ok "sincronizado com origin" \
   || warn "divergência com origin (behind=$behind ahead=$ahead) — push pendente?"
+fi
 
 # ---------- 2. Piso mínimo fixo presente no código e na doc ----------
 hdr "tamanhos mínimos"
