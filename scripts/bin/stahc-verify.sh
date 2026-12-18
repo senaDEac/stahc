@@ -2,7 +2,8 @@
 # stahc-verify.sh — checagem pós-mudança (UI, scripts, malha, WG).
 # Valida: git limpo, nós -ui nos dois lados, web UI no ar, shell único
 # por máquina, geom.json são, binários mais novos que o código-fonte,
-# presença bidirecional e overlay WireGuard transportando dados.
+# presença bidirecional, overlay WireGuard com dados e o encerramento
+# do app (diálogo Sair/Segundo plano + /api/quit).
 # Uso: bash scripts/bin/stahc-verify.sh   (roda no vine; uno via ssh)
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
@@ -222,6 +223,21 @@ ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
   'ip -6 rule show | grep -q "to fd7a:115c:a1e0::b436:3306 .*lookup main"' \
   && ok "uno: ip rule do ip_fixo do vine -> main (roteamento WG simétrico)" \
   || bad "uno: falta ip rule p/ fd7a:115c:a1e0::b436:3306 — retorno pode sair por tailscale0"
+
+# ---------- 9. Encerramento do app (diálogo Sair/Segundo plano) ----------
+# Fechar a janela de contatos deve perguntar; /api/quit deve existir
+# no código (o binário ser mais novo que webui.go já é checado acima).
+hdr "encerramento do app"
+grep -q 'on_delete_contacts' internal/ui/shell.py \
+  && grep -q 'contacts_suppressed' internal/ui/shell.py \
+  && ok "shell.py tem diálogo Sair/Segundo plano na janela contacts" \
+  || bad "shell.py sem diálogo de encerramento (on_delete_contacts)"
+grep -q '"/api/quit"' internal/ui/webui.go \
+  && ok "/api/quit registrado em webui.go" \
+  || bad "webui.go sem endpoint /api/quit"
+# (sem teste vivo do /api/quit: um POST mataria o nó de propósito —
+# o comportamento foi validado manualmente via curl + observação do
+# offline no outro lado)
 
 # ---------- resumo ----------
 echo

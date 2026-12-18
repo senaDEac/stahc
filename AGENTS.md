@@ -196,7 +196,8 @@ O verify (`scripts/bin/stahc-verify.sh`) valida (exit ≠ 0 se houver falha):
 - **persistência de janelas**: `shell.py` tem o restore (`geom.get`+`win.resize`) e o `shell.geom.json` das duas máquinas tem `[x,y,w,h]` (ou +flag) por pane — posição e tamanho persistem entre sessões; valores fora de faixa ou abaixo de 200×200 reprovam;
 - **presença bidirecional**: `/api/state` dos dois lados deve mostrar o `my_ip` do outro como contato `online:true` — presença é heartbeat TCP `ip_fixo:7777`; se um lado vê o outro vermelho, a malha está assimétrica (ver seção "Presença/malha" abaixo);
 - **overlay WG com dados**: `ping -6` no ip_fixo do peer nos dois sentidos (só roteável via `stahc*`) + ip rule `-> main` para ip_fixo em range tailscale — presença verde sozinha não prova WG (o fallback tailscale a mascara);
-- **launch script sem drift**: `uno-launch-stahc.sh` do repo == cópia em `/mnt/usuarios/Dados/projetos/scripts/bin/` (md5) — a cópia local é a que realmente executa.
+- **launch script sem drift**: `uno-launch-stahc.sh` do repo == cópia em `/mnt/usuarios/Dados/projetos/scripts/bin/` (md5) — a cópia local é a que realmente executa;
+- **encerramento do app**: `shell.py` tem `on_delete_contacts`+`contacts_suppressed` (diálogo Sair/Segundo plano) e `webui.go` tem `"/api/quit"` — sem teste vivo (POST mataria o nó); o ciclo quit→offline foi validado manualmente (nó morre → outro lado fica vermelho em ~45s).
 
 Regras derivadas:
 
