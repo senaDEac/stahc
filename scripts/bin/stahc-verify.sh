@@ -68,9 +68,9 @@ nsh=$(pgrep -u sena -fc 'python3 /tmp/stahc-shell.*38306' || true)
 # ---------- 5. Uno: nó -ui, web, shell único (via ssh) ----------
 hdr "unoserver (stahc0 seed)"
 uno=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver '
-  pgrep -af "bin/stahc-uno seed" | head -1
+  pgrep -af "bin/[s]tahc-uno seed" | head -1
   curl -sf -m 3 http://127.0.0.1:38305/api/state >/dev/null && echo WEB-OK || echo WEB-FAIL
-  echo "shells:$(pgrep -u sena -fc "python3 /tmp/stahc-shell.*38305" || true)"
+  echo "shells:$(pgrep -u sena -fc "python3 /tmp/[s]tahc-shell.*38305" || true)"
 ' 2>/dev/null)
 if [ -z "$uno" ]; then
   bad "ssh unoserver falhou ou sem resposta"
