@@ -81,58 +81,70 @@ def http(path, obj=None):
     return json.loads(body) if body else {}
 
 
-TOAST_W, TOAST_H, TOAST_GAP = 328, 118, 6
+TOAST_W = 328
+TOAST_STEP = 30  # quanto o card "aposenta" sobe — fica congelado aí
+
+# slot de cada toast: 0 = embaixo (card atual, visível inteiro);
+# 1 = aposentado (todos ocupam a MESMA posição 30px acima — só o topo
+# do mais recente da pilha aparece). Uma vez aposentado, nunca mais
+# se mexe; só volta ao slot 0 se for promovido quando o card de baixo
+# fecha.
+toast_slot = {}
 
 
-def _toast_seq(pid):
-    # ids toast:msg:<conv>:<seq> carregam a ordem de chegada; demais
-    # toasts (ex.: presença, cujo ip termina em dígito) entram como 0
-    if not pid.startswith("toast:msg:"):
-        return 0
-    tail = pid.rsplit(":", 1)[-1]
-    return int(tail) if tail.isdigit() else 0
-
-
-def restack_toasts():
-    # Pilha de toasts no canto inferior direito: o MAIS NOVO fica em
-    # baixo e os antigos sobem. Ordena pelo seq do id — o paneManager
-    # devolve map sem ordem estável e dois toasts podem nascer no
-    # mesmo tick do sync.
-    pids = sorted(
-        (p for p in wins if p.startswith("toast:")),
-        key=_toast_seq,
-    )
-    if not pids:
-        return
+def _toast_area():
+    # canto inferior direito da área de trabalho (exclui o painel)
     try:
         scr = Gdk.Screen.get_default()
         wa = scr.get_monitor_workarea(scr.get_primary_monitor())
+        return wa.x + wa.width - TOAST_W - 10, wa.y + wa.height
     except Exception:
+        return None, None
+
+
+def place_toast(pid, slot):
+    # NÃO usar WindowTypeHint.NOTIFICATION: o muffin (Cinnamon)
+    # posiciona janelas desse tipo sozinho e ignora move() — com
+    # UTILITY + decorated(False) o cliente controla a posição.
+    x, wa_bottom = _toast_area()
+    win = wins.get(pid)
+    if x is None or win is None:
         return
-    n = len(pids)
-    for i, pid in enumerate(pids):
-        win = wins.get(pid)
-        if win is None:
-            continue
-        slot = n - 1 - i  # 0 = embaixo (mais novo); maiores = mais alto
-        try:
-            win.move(
-                wa.x + wa.width - TOAST_W - 10,
-                wa.y + wa.height - TOAST_H - 10 - slot * (TOAST_H + TOAST_GAP),
-            )
-        except Exception:
-            pass
+    try:
+        _w, h = win.get_size()
+    except Exception:
+        h = 118
+    if h < 40:
+        h = 118
+    # slot 0: cola embaixo; slot 1: 30px acima do slot 0
+    win.move(x, wa_bottom - h - 10 - (TOAST_STEP if slot else 0))
+
+
+def toast_bottom_pid():
+    for pid in wins:
+        if pid.startswith("toast:") and toast_slot.get(pid) == 0:
+            return pid
+    return None
 
 
 def on_destroy(pid):
     def _h(_w):
         wins.pop(pid, None)
+        toast_slot.pop(pid, None)
         try:
             http("/api/ui/closed", {"id": pid})
         except Exception:
             pass
         if pid.startswith("toast:"):
-            restack_toasts()
+            # se o card de baixo fechou, o mais recente da pilha
+            # aposentada desce para virar o card visível
+            old = toast_bottom_pid()
+            if old is None:
+                for p in reversed(list(wins)):
+                    if p.startswith("toast:") and toast_slot.get(p) == 1:
+                        toast_slot[p] = 0
+                        place_toast(p, 0)
+                        break
         if not wins:
             Gtk.main_quit()
     return _h
@@ -164,9 +176,11 @@ def create(pid, pane):
     if toast:
         # banner "acabou de entrar": sem moldura, sem barra de tarefas,
         # acima de tudo e sem roubar foco — ergue-se pouco acima do
-        # relógio (canto inferior direito da área de trabalho)
+        # relógio (canto inferior direito da área de trabalho).
+        # UTILITY (não NOTIFICATION): o muffin posiciona janelas
+        # NOTIFICATION sozinho e ignora move() do cliente.
         win.set_decorated(False)
-        win.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+        win.set_type_hint(Gdk.WindowTypeHint.UTILITY)
         win.set_keep_above(True)
         win.set_skip_taskbar_hint(True)
         win.set_accept_focus(False)
@@ -201,9 +215,15 @@ def create(pid, pane):
     else:
         settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
     web.set_settings(settings)
-    web.set_size_request(200, 200)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-    box.set_size_request(200, 200)
+    if toast:
+        # toast é 328x118 fixo — o size_request(200,200) dos panes
+        # normais esticaria a janela para 200 de altura
+        web.set_size_request(310, 105)
+        box.set_size_request(310, 105)
+    else:
+        web.set_size_request(200, 200)
+        box.set_size_request(200, 200)
     box.pack_start(web, True, True, 0)
     win.add(box)
     url = pane.get("url", "")
@@ -215,10 +235,17 @@ def create(pid, pane):
     win.connect("destroy", on_destroy(pid))
     wins[pid] = win
     if toast:
-        # posição final vem do restack_toasts (mais novo embaixo,
-        # antigos sobem); aqui só um chute inicial antes do map
+        # quem estava embaixo aposenta: sobe 30px UMA vez e congela.
+        # O novo assume o slot 0 (embaixo, visível inteiro). A ordem
+        # de criação já dá o z-order certo: o novo fica no topo e o
+        # recém-aposentado acima dos mais antigos da pilha.
+        old = toast_bottom_pid()
+        if old is not None and old != pid:
+            toast_slot[old] = 1
+            place_toast(old, 1)
+        toast_slot[pid] = 0
         win.show_all()
-        restack_toasts()
+        place_toast(pid, 0)
         return
     # restaura geometria salva desta pane antes de mapear — depois do
     # show_all o WM pode ignorar move/resize programatico (sfrega faz
@@ -256,7 +283,8 @@ def sync():
             try:
                 create(pid, pane)
             except Exception:
-                pass
+                import traceback
+                traceback.print_exc()
     for pid in list(wins):
         if pid not in panes:
             try:

@@ -37,18 +37,27 @@ Separado do mínimo, `~/.config/stahc/shell.geom.json` guarda a
 - O mínimo é por **tipo** de pane, igual nas duas máquinas.
 - O tamanho/posição restaurados são **por máquina** (cada uma tem seu
   `shell.geom.json`).
-- Janelas de toast (avisos) mantêm tamanho fixo de 328×118 px.
+- Janelas de toast (avisos) medem 328×118 px fixo, sem redimensionar.
 - **Aviso de nova mensagem** (`toast:msg:<conv>:<seq>`, `message.html`):
   persistente — **não some sozinho**; clicar em qualquer ponto abre a
   janela de chat da conversa (`POST /api/ui/open`) e fecha o toast; o X
   fecha sem abrir. **Cada mensagem gera um card novo** (id único por
-  seq, mesmo com card/chat da conversa já aberto) e toca o som uh-oh;
-  os cards antigos **sobem** na pilha — o mais novo fica embaixo, no
-  canto inferior direito (`restack_toasts` no `shell.py`, reempilha
-  também quando um card fecha). O id do pane vai no parâmetro `pane`
-  (o `conv` é só para abrir o chat) — bug histórico: a página postava
-  `conv` no `/api/ui/closed`, o pane nunca saía do `paneManager` e a
-  dedup suprimia todos os toasts seguintes da conversa.
+  seq, mesmo com card/chat da conversa já aberto) e toca o som uh-oh.
+- **Pilha de toasts** (`shell.py`, `toast_slot`/`place_toast`): o card
+  mais novo fica **embaixo, visível inteiro**; quando outro chega, o
+  anterior **sobe 30px uma única vez e congela** — todos os
+  aposentados ocupam a **mesma posição** 30px acima (só a faixa de 30px
+  do mais recente da pilha aparece; os mais antigos ficam escondidos
+  atrás, na ordem de quem subiu por último). Quando o card de baixo
+  fecha, o aposentado mais recente **desce** para o slot de baixo.
+  Implementação: `WindowTypeHint.UTILITY` (não `NOTIFICATION` — o
+  muffin/Cinnamon reposiciona janelas NOTIFICATION e ignora `move()`
+  do cliente) + `decorated(False)`, `keep_above`, `skip_taskbar`,
+  `accept_focus(False)`, `stick`.
+- O id do pane vai no parâmetro `pane` (o `conv` é só para abrir o
+  chat) — bug histórico: a página postava `conv` no `/api/ui/closed`,
+  o pane nunca saía do `paneManager` e a dedup suprimia todos os
+  toasts seguintes da conversa.
 - **Notificação desktop (`notify-send`) removida** (18/dez/2026): o
   aviso é só o toast nativo + som uh-oh. `/api/notify` continua
   existindo para renderizar HTML de toast sob demanda, mas não dispara
