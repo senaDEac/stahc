@@ -169,7 +169,7 @@ O verify (`scripts/bin/stahc-verify.sh`) valida (exit ≠ 0 se houver falha):
 - **build**: `bin/stahc-vine`/`bin/stahc-uno` mais novos que `shell.py`, `webui.go`, `webview_linux.go` — rebuild pendente é falha;
 - **vine**: `stahc-vine join` com `-ui`, web UI respondendo em `127.0.0.1:38306`, **exatamente 1** shell GTK (`python3 /tmp/stahc-shell*`) — shells duplicados competem pelas mesmas panes;
 - **uno** (via ssh): idem para `stahc-uno seed` e `127.0.0.1:38305`;
-- **geom**: `shell.geom.json` das duas máquinas parseia e tem tamanhos ≥ 200×200.
+- **persistência de janelas**: `shell.py` tem o restore (`geom.get`+`win.resize`) e o `shell.geom.json` das duas máquinas tem `[x,y,w,h]` (ou +flag) por pane — posição e tamanho persistem entre sessões; valores fora de faixa ou abaixo de 200×200 reprovam;
 
 Regras derivadas:
 

@@ -89,18 +89,84 @@ else
     || bad "shells GTK na 38305: ${nsh:-?} (esperado 1)"
 fi
 
-# ---------- 6. Geometria salva são ----------
-hdr "shell.geom.json"
+# ---------- 6. Persistência de posição+tamanho das janelas ----------
+# shell.geom.json deve ter, por pane, [x, y, w, h] (ou +flag de
+# maximizado): coordenadas em faixa sã e tamanho >= piso absoluto.
+# O shell.py precisa ter o código de restore (move/resize do geom).
+hdr "persistência de geometria"
+grep -q 'geom.get(pid' internal/ui/shell.py \
+  && grep -q 'win.resize' internal/ui/shell.py \
+  && ok "shell.py restaura posição/tamanho do geom" \
+  || bad "shell.py sem restore de geometria (move/resize)"
+
+GEOM_CHECK='
+import json, sys, os, time
+p = sys.argv[1]
+try:
+    d = json.load(open(p))
+except Exception as e:
+    sys.exit("inválido: %s" % e)
+if not d:
+    sys.exit("vazio")
+for pid, v in d.items():
+    if not isinstance(v, list) or len(v) not in (4, 5):
+        sys.exit("pane %r com formato errado: %r" % (pid, v))
+    x, y, w, h = v[0], v[1], v[2], v[3]
+    if not all(isinstance(n, (int, float)) for n in (x, y, w, h)):
+        sys.exit("pane %r com valores não numéricos" % pid)
+    if abs(x) > 20000 or abs(y) > 20000:
+        sys.exit("pane %r com posição absurda: %r" % (pid, v))
+    if w < 200 or h < 200:
+        sys.exit("pane %r abaixo do piso absoluto: %r" % (pid, v))
+age = time.time() - os.path.getmtime(p)
+if age > 86400:
+    print("STALE")
+sys.exit(0)
+'
+
 for f in /home/sena/.config/stahc/shell.geom.json; do
-  python3 - "$f" <<'PY' && ok "geom vine são" || bad "geom vine inválido: $f"
-import json,sys
-d=json.load(open(sys.argv[1]))
-assert d and all(len(v)==4 and v[2]>=200 and v[3]>=200 for v in d.values())
-PY
+  out=$(python3 -c "$GEOM_CHECK" "$f" 2>&1); rc=$?
+  if [ $rc -eq 0 ]; then
+    ok "geom vine persiste posição+tamanho ($(python3 -c "import json;print(len(json.load(open('$f'))))" 2>/dev/null) panes)"
+    [ "$out" = "STALE" ] && warn "geom vine não gravado há >24h (janela fechada ou save_geom parado?)"
+  else
+    bad "geom vine: $out"
+  fi
 done
-ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
-  'python3 -c "import json;d=json.load(open(\"/home/sena/.config/stahc/shell.geom.json\"));assert d and all(len(v)==4 and v[2]>=200 and v[3]>=200 for v in d.values())"' \
-  2>/dev/null && ok "geom uno são" || bad "geom uno inválido"
+
+uout=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  'python3 - /home/sena/.config/stahc/shell.geom.json' 2>&1 <<'PY'
+import json, sys, os, time
+p = sys.argv[1]
+try:
+    d = json.load(open(p))
+except Exception as e:
+    sys.exit("inválido: %s" % e)
+if not d:
+    sys.exit("vazio")
+for pid, v in d.items():
+    if not isinstance(v, list) or len(v) not in (4, 5):
+        sys.exit("pane %r formato errado: %r" % (pid, v))
+    x, y, w, h = v[:4]
+    if not all(isinstance(n, (int, float)) for n in (x, y, w, h)):
+        sys.exit("pane %r não numérico" % pid)
+    if abs(x) > 20000 or abs(y) > 20000:
+        sys.exit("pane %r posição absurda" % pid)
+    if w < 200 or h < 200:
+        sys.exit("pane %r abaixo do piso" % pid)
+if time.time() - os.path.getmtime(p) > 86400:
+    print("STALE")
+PY
+)
+urc=$?
+if [ $urc -eq 0 ]; then
+  ok "geom uno persiste posição+tamanho"
+  [ "$uout" = "STALE" ] && warn "geom uno não gravado há >24h"
+elif [ -z "$uout" ]; then
+  bad "geom uno inacessível (ssh/python)"
+else
+  bad "geom uno: $uout"
+fi
 
 # ---------- resumo ----------
 echo
