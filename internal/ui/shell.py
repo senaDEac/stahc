@@ -276,6 +276,7 @@ def create(pid, pane):
 
 fails = 0
 contacts_suppressed = False
+last_focus = {}  # pid -> último "focus" do /api/ui/panes já aplicado
 
 
 def on_delete_contacts(win, _event):
@@ -334,6 +335,17 @@ def sync():
             except Exception:
                 import traceback
                 traceback.print_exc()
+        # focus: /api/ui/open incrementa o contador — cada clique em
+        # contato/chat traz a janela ao topo (vale p/ janela nova e
+        # para uma já aberta atrás das outras)
+        win = wins.get(pid)
+        f = pane.get("focus") or 0
+        if win is not None and f and f != last_focus.get(pid):
+            last_focus[pid] = f
+            try:
+                win.present()
+            except Exception:
+                pass
     for pid in list(wins):
         if pid not in panes:
             try:

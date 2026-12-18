@@ -204,9 +204,13 @@ func badRequest(w http.ResponseWriter, msg string) {
 }
 
 // uiPane é uma janela webview desejada: URL da página + título.
+// Focus é um contador incrementado a cada /api/ui/open — o shell
+// compara com o último visto e dá present() na janela (trazer ao
+// topo/foco) só quando muda.
 type uiPane struct {
 	URL   string `json:"url"`
 	Title string `json:"title"`
+	Focus int    `json:"focus,omitempty"`
 }
 
 // paneManager guarda as janelas webview desejadas (contatos + um
@@ -215,6 +219,7 @@ type uiPane struct {
 type paneManager struct {
 	mu    sync.Mutex
 	panes map[string]uiPane
+	seq   int
 }
 
 func newPaneManager() *paneManager {
@@ -241,6 +246,18 @@ func (m *paneManager) close(id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.panes, id)
+}
+
+// bumpFocus incrementa o contador de foco do pane — cada chamada
+// pede ao shell para trazer a janela ao topo (present()).
+func (m *paneManager) bumpFocus(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p, ok := m.panes[id]; ok {
+		m.seq++
+		p.Focus = m.seq
+		m.panes[id] = p
+	}
 }
 
 // paneTitle resolve o título da janela de chat a partir do "with"
@@ -505,7 +522,9 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			return
 		}
 		base := "http://" + r.Host
-		pm.open("chat:"+with, base+"/chat.html?with="+url.QueryEscape(with), paneTitle(srv, with))
+		id := "chat:" + with
+		pm.open(id, base+"/chat.html?with="+url.QueryEscape(with), paneTitle(srv, with))
+		pm.bumpFocus(id)
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 
