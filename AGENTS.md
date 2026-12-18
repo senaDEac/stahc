@@ -7,6 +7,30 @@ Este projeto é trabalhado alternadamente em duas máquinas conectadas via **Tai
 | **Vine** | `vine` (100.100.51.5) | Máquina principal (~90% do tempo). Devin CLI roda aqui com cwd neste diretório. |
 | **UnoServer** | `unoserver` (100.78.128.59) | Máquina secundária. |
 
+### Identidade das máquinas — pai e mãe
+
+Os dois usuários se tratam como **pai** (vine) e **mãe** (uno). O stahc
+só roda sobre a **Tailscale exclusiva** do casal — todo tráfego entre as
+máquinas passa pela tailnet (100.64.0.0/10 + fd7a:115c:a1e0::/48).
+
+| | **pai** (vine) | **mãe** (unoserver) |
+|---|---|---|
+| Papel | membro `join` | seed `seed` |
+| Nome do nó | `stahc3` | `stahc0` |
+| Tailscale IPv4 | `100.100.51.5` | `100.78.128.59` |
+| Tailscale IPv6 (ip_fixo) | `fd7a:115c:a1e0::b436:3306` | `fd7a:115c:a1e0::1936:803c` |
+| ip_fixo WG (mesh) | `fd7a:115c:a1e0::b436:3306` | `fd00:57ac::2` |
+| WG listen (UDP) | `51824` | `51820` |
+| Web UI | `127.0.0.1:38306` | `127.0.0.1:38305` |
+| State file | `/root/.config/stahc/member-vine.json` (HOME do nó = root) | `/root/.config/stahc/seed-uno.json` |
+| Contacts (o outro) | `mãe\|fd00:57ac::2` | `pai\|fd7a:115c:a1e0::b436:3306` |
+| Sessão gráfica | console `:0` (GPU ok, webview GTK) | xrdp `:10` via Remmina (sem GPU, NO_COMP) |
+
+> Os ip_fixo `fd7a:115c:a1e0::*` são IPv6 da Tailscale; `fd00:57ac::*`
+são do pool WG interno do stahc (só roteável dentro do túnel — ver
+"Presença/malha"). Em `contacts.json` (formato `alias|ip`), o pai
+aparece como `mãe` no vine e vice-versa.
+
 ## Compartilhamento de arquivos
 
 `/home/Dados/projetos/stahc` é **o mesmo diretório** nas duas máquinas:
