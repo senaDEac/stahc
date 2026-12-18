@@ -46,8 +46,8 @@ Separado do mínimo, `~/.config/stahc/shell.geom.json` guarda a
 - **Pilha de toasts** (`shell.py`, `toast_stack`/`restack_toasts`):
   estilo "baralho" — o card mais novo fica na **posição original**
   (canto inferior direito) e cada cartão mais antigo é colocado
-  **5px acima e 5px à esquerda** do seguinte, sucessivamente (um
-  filete de 5px espreita por carta). Os antigos ficam atrás na ordem
+  **10px acima e 10px à esquerda** do seguinte, sucessivamente (um
+  filete de 10px espreita por carta). Os antigos ficam atrás na ordem
   de janelas. `restack_toasts` recalcula a cada criação/fechamento —
   fechar um card do meio reflui os de trás. Implementação:
   `WindowTypeHint.UTILITY` (não `NOTIFICATION` — o muffin/Cinnamon

@@ -82,11 +82,11 @@ def http(path, obj=None):
 
 
 TOAST_W = 328
-TOAST_STEP = 5  # deslocamento diagonal por nível: -5px x e -5px y
+TOAST_STEP = 10  # deslocamento diagonal por nível: -10px x e -10px y
 
 # Pilha de toasts estilo "baralho": o mais novo fica na posição
 # original (canto inferior direito); cada cartão mais antigo fica
-# TOAST_STEP px acima e à esquerda do seguinte — um filete de 5px
+# TOAST_STEP px acima e à esquerda do seguinte — um filete de 10px
 # espreita por carta. A ordem é a de chegada (mais antigo -> mais
 # novo); os antigos ficam ATRÁS na ordem de janelas (criação).
 toast_stack = []
@@ -104,7 +104,7 @@ def _toast_area():
 
 def restack_toasts():
     # Posiciona a pilha: índice 0 (mais novo) na posição original;
-    # cada nível a mais sobe e recua 5px. Recalculada a cada
+    # cada nível a mais sobe e recua TOAST_STEP px. Recalculada a cada
     # criação/fechamento — fechar um card do meio reflui os de trás.
     x, wa_bottom = _toast_area()
     if x is None or not toast_stack:
@@ -234,7 +234,7 @@ def create(pid, pane):
     wins[pid] = win
     if toast:
         # pilha "baralho": o novo entra na posição original e os
-        # anteriores sobem/recua 5px por nível (restack recalcula
+        # anteriores sobem/recua 10px por nível (restack recalcula
         # tudo). O raise garante o novo NA FRENTE da pilha.
         toast_stack.append(pid)
         win.show_all()
