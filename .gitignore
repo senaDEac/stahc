@@ -43,3 +43,7 @@ secrets/
 /sfrega
 *.test
 .fuse_hidden*
+
+# Python cache
+__pycache__/
+*.pyc
