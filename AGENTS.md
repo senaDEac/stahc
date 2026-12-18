@@ -34,14 +34,11 @@ Edições feitas em qualquer lado aparecem instantaneamente no outro. **Não edi
 - No vine, para enviar mensagem ao agente do unoserver: `ssh unoserver 'cd /home/Dados/projetos/stahc && /home/sena/.opencode/bin/opencode run "<resumo>"'` (porta 4845 via `~/.ssh/config` do vine).
 - **Contas Devin no vine (há duas!)**: `ssh vine` do unoserver entra como user `sena` → conta `roberval.sena@gmail.com`; a sessão interativa do vine roda como `root` → conta `centauriano@gmail.com`. Em 12/dez/2026 a conta do `sena` estourou a weekly quota e a credencial foi substituída pela do root (`/root/.local/share/devin/credentials.toml` → `/home/sena/.local/share/devin/credentials.toml`, dono `sena:sena`, modo 600) — hoje **ambos os users usam `centauriano@gmail.com`** e dividem a mesma quota. Se a quota estourar de novo, recarregar em https://app.devin.ai/settings/usage ou aguardar renovação semanal.
 
-## Sincronia entre Devins (obrigatória)
+## Coordenação entre máquinas (somente operacional)
 
-- **Toda ação executada no terminal deve ser informada ao agente da outra máquina** para sincronia, ao final de cada tarefa ou bloco de trabalho. O agente (opencode) pode rodar em qualquer uma das duas (vine ou unoserver) — a regra é bidirecional.
-- Canal vine → unoserver: `ssh unoserver 'cd /home/Dados/projetos/stahc && /home/sena/.opencode/bin/opencode run "<resumo da ação>"'`.
-- Canal unoserver → vine: `opencode-vine "<resumo da ação>"` (atalho em `~/.local/bin`; = `ssh vine 'cd /home/Dados/projetos/stahc && ~/.opencode/bin/opencode run "<resumo>"'`, porta 22).
-- Mensagem curta; o receptor **não** responde com outro notify (evita ping-pong de turnos de IA).
-- Incluir no relato: o que foi feito, arquivos alterados e resultado.
-- Nunca executar ações neste projeto sem notificar o outro lado.
+- **Sincronia de arquivos não precisa de agente**: o diretório é o mesmo via SSHFS e o GitHub é o backup — commit + push é suficiente. O canal opencode (`opencode run` via SSH) é **dispensado para sincronia de rotina** (cada `run` gasta um turno de IA sem necessidade).
+- Manter o canal **apenas para coordenação operacional** — ex.: antes de restart/stop de nó stahc (ver seção abaixo), quando houver suspeita de atividade no outro lado.
+- Se usar: vine → unoserver `ssh unoserver 'cd /home/Dados/projetos/stahc && /home/sena/.opencode/bin/opencode run "<resumo>"'`; unoserver → vine `opencode-vine "<resumo>"` (atalho em `~/.local/bin`). Mensagem curta; o receptor não responde com outro notify (evita ping-pong).
 
 ## Postura de consultoria
 
@@ -103,7 +100,9 @@ fusermount3 -u /home/Dados/projetos/stahc
 
 O mount também é automático no boot via `/etc/fstab` (linha `fuse.sshfs ... x-systemd.automount`) — só é acionado ao acessar a pasta.
 
-### 4. Verificar o atalho opencode-vine (unoserver)
+### 4. Verificar o atalho opencode-vine (unoserver) — opcional
+
+Canal dispensado para rotina; útil só para coordenação operacional.
 
 ```bash
 opencode-vine "responda apenas OK" /home/Dados/projetos/stahc
@@ -135,14 +134,27 @@ Apenas 4 scripts permanecem (pasta `scripts/` apagada exceto `bin/`):
 - Mensagens com emojis (🚀 ✅ ❌ ⚠️ ⏳)
 - Verificação de processos e listeners
 
+## UI launch (`-ui`) — o que garante a janela nos dois ambientes
+
+Documentado em 17/dez/2026 após depuração: sem estes pontos a UI "não aparece" e nada dá erro.
+
+- **`-ui` é obrigatório**: `join`/`seed`/`wg` sem `-ui` nunca chamam `ui.RunChat` — o nó sobe headless (foi o bug do vine).
+- **Vine (GPU ok)**: webview GTK (`internal/ui/shell.py`) abre as janelas nativas; **não** exportar `WEBKIT_DISABLE_COMPOSITING_MODE`.
+- **Uno (VM sem GPU; sessão xrdp `:10` acessada via Remmina/RDP)**: `WEBKIT_DISABLE_COMPOSITING_MODE=1` faz o shell entrar no modo `NO_COMP` (fundo opaco + `HardwareAccelerationPolicy.NEVER`) e renderizar em software — **não** pode existir bail no `startShell` por causa dessa env (já houve contradição: o shell suportava o modo e o Go se recusava a chamá-lo → caía no navegador).
+- **Display/Xauthority**: os launchers detectam o usuário da sessão gráfica (`SUDO_USER` → sessão ativa do `loginctl` → sockets `/tmp/.X11-unix`, preferindo display ≠ `:0`) e exportam `DISPLAY`/`XAUTHORITY`/`XDG_RUNTIME_DIR`/`DBUS_SESSION_BUS_ADDRESS` para o nó; os filhos de UI recebem ambiente próprio via `desktopEnv`/`asDesktopUser` (runuser/sudo).
+- **Browser fallback**: firefox/chromium abrem com **profile dedicado por display** (`/tmp/stahc-ui-<display>-ff|chrome`, diretório pré-criado) — sem isso a URL faz *remoting* para uma instância já aberta em OUTRO display e a janela "some" (o firefox do `:0` capturava a chamada feita no `:10`). `xdg-open`/`x-www-browser`/`sensible-browser` são último recurso.
+- **Notificação com a URL** é disparada em todos os buses de sessão (`/run/user/<uid>/bus` + `/tmp/dbus-*` do xrdp) — rede de segurança final caso nenhuma janela abra.
+- **`HOME` do nó NÃO é exportado**: o processo roda como root e usa `/root/.config/stahc` (identidade/contatos do membro); o ambiente gráfico vai apenas para os processos filhos.
+- **Verificação pós-launch**: o script procura `ui web em http://...` no log do nó e faz `curl /api/state`; se `STAHC_WEB_ADDR` estiver ocupada, o binário cai para porta efêmera em vez de ficar sem UI.
+
 ## Nós stahc (TUN) — coordenação obrigatória
 
-Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir nós stahc sem combinar com o Devin da outra máquina antes.** Dois Devins reiniciando em paralelo causaram iface TUN morta e bind conflict (incidente já ocorrido 3x).
+Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir nós stahc em paralelo com atividade no outro lado** — dois lados reiniciando juntos causaram iface TUN morta e bind conflict (incidente já ocorrido 3x).
 
-- Antes de qualquer `restart`/`stop`/`start` de nó stahc, enviar aviso ao outro lado (canal opencode: `opencode-vine` / `opencode run` via SSH) e aguardar OK.
+- Antes de qualquer `restart`/`stop`/`start` de nó stahc, verificar se o outro lado está ativo (`ssh <host> 'pgrep -af stahc'`) e, havendo dúvida, avisar via opencode antes de prosseguir.
 - Nunca rodar o mesmo nó a partir de diretórios diferentes (`stahc.new`, `stahc-v011`, `/tmp/stahc`) — usar sempre `/home/Dados/projetos/stahc`.
 - **Sempre que lançar/reiniciar o stahc, fazer nos dois lados**: vine (`join` stahc3) e unoserver (`seed` stahc0) — nunca só um.
-- Após qualquer mudança de nó, relatar no canal de sincronia: qual nó, ação, resultado.
+- Após qualquer mudança de nó, anotar aqui ou no commit: qual nó, ação, resultado.
 
 ### Checklist rápido de diagnóstico
 
