@@ -2,37 +2,39 @@
 
 ## Tamanho mínimo das janelas
 
-O tamanho mínimo de cada janela da UI (contatos e chats) é preservado
-por máquina a partir do último tamanho registrado em
-`~/.config/stahc/shell.geom.json` (formato `[x, y, largura, altura]`).
-O valor mínimo absoluto é **200×200 px**.
+O tamanho mínimo de cada janela da UI é **fixo por tipo de pane**,
+definido em `internal/ui/shell.py` (`PANE_MIN` / `pane_min_size`):
 
-A regra está implementada em `internal/ui/shell.py` (função `create`):
-ao abrir uma janela, o `set_size_request` é definido com o tamanho
-salvo, então a janela não encolhe abaixo do que o usuário deixou.
+| Tipo de pane | Mínimo (L×A) |
+|--------------|--------------|
+| `contacts`   | 300×200 px   |
+| chats (`chat:*`, demais panes) | 490×470 px |
+| toasts (`toast:*`) | 328×118 px (tamanho fixo, sem redimensionar) |
 
-### Vine (máquina principal)
+A regra é aplicada via `set_size_request` na `Gtk.Window` — o WM
+recusa redimensionar abaixo do piso.
 
-| Pane | Tamanho mínimo (L×A) |
-|------|----------------------|
-| `contacts` | 253×200 |
-| `chat:fd00:57ac::2` | 466×479 |
-| `chat:grupo:geral` | 920×640 |
-| `chat:fd7a:115c:a1e0::b436:3306` | 920×640 |
+### Geometria salva (`shell.geom.json`)
 
-### UnoServer (máquina secundária)
+Separado do mínimo, `~/.config/stahc/shell.geom.json` guarda a
+**última geometria** de cada pane no formato `[x, y, largura, altura]`:
 
-| Pane | Tamanho mínimo (L×A) |
-|------|----------------------|
-| `contacts` | 920×640 |
-| `chat:fd00:57ac::103` | 490×485 |
-| `chat:fd00:57ac::106` | 493×640 |
+- Ao abrir uma janela, ela **restaura posição e tamanho** salvos
+  (clampeados ao mínimo fixo do tipo).
+- `save_geom` grava a cada ~1s quando a geometria muda.
+- Fechar uma janela não remove sua geometria; ao reabrir, volta
+  onde e com o tamanho que estava.
+- Cada máquina tem seu próprio `shell.geom.json`.
+
+> **Histórico**: antes o piso era derivado do último tamanho salvo
+> (`max(geom, 200)`) — o que fazia o mínimo "erodir" a cada resize:
+> encolher uma janela uma vez baixava permanentemente seu piso.
+> Corrigido separando mínimo fixo (restauração de UX) de geometria
+> (posição/tamanho lembrado).
 
 ## Comportamento
 
-- Cada máquina armazena sua própria geometria em `shell.geom.json`.
-- O tamanho mínimo é por pane (contatos + um chat por conversa).
-- Fechar uma janela não remove sua geometria salva; ao reabrir, ela
-  restaura onde e com o tamanho que estava.
-- Se não houver registro salvo, o fallback é **200×200 px**.
+- O mínimo é por **tipo** de pane, igual nas duas máquinas.
+- O tamanho/posição restaurados são **por máquina** (cada uma tem seu
+  `shell.geom.json`).
 - Janelas de toast (avisos) mantêm tamanho fixo de 328×118 px.

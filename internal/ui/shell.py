@@ -93,6 +93,20 @@ def on_destroy(pid):
     return _h
 
 
+# Pisos mínimos fixos por tipo de pane (largura, altura em px).
+# "contacts" é uma lista estreita; chats precisam de espaço para a
+# conversa. O geom.json continua guardando a última geometria para
+# restaurar posição/tamanho — o mínimo NÃO deriva dele.
+PANE_MIN = {
+    "contacts": (300, 200),
+}
+PANE_MIN_DEFAULT = (490, 470)
+
+
+def pane_min_size(pid):
+    return PANE_MIN.get(pid, PANE_MIN_DEFAULT)
+
+
 def create(pid, pane):
     global order
     toast = pid.startswith("toast:")
@@ -114,16 +128,16 @@ def create(pid, pane):
         win.stick()
         win.set_default_size(328, 118)
     else:
-        # tamanho mínimo da janela: usa o último tamanho registrado em
-        # ~/.config/stahc/shell.geom.json (x, y, w, h), com fallback 200x200.
-        # Cada pane (contacts e cada chat) preserva seu próprio mínimo.
-        _gx, _gy, _gw, _gh = geom.get(pid, [0, 0, 200, 200])
-        if _gw < 60:
-            _gw = 200
-        if _gh < 40:
-            _gh = 200
-        win.set_default_size(max(_gw, 200), max(_gh, 200))
-        win.set_size_request(max(_gw, 200), max(_gh, 200))
+        # Piso fixo por tipo de pane — o geom.json guarda a ÚLTIMA
+        # geometria para restaurar posição/tamanho, NÃO para definir o
+        # mínimo (antes o piso era o último tamanho salvo e erodia a
+        # cada resize/restart).
+        minw, minh = pane_min_size(pid)
+        _gx, _gy, _gw, _gh = geom.get(pid, [0, 0, 0, 0])
+        _dw = _gw if _gw >= minw else minw
+        _dh = _gh if _gh >= minh else minh
+        win.set_default_size(_dw, _dh)
+        win.set_size_request(minw, minh)
     off = (order % 6) * 28
     win.move(80 + off, 60 + off)
     order += 1
@@ -177,7 +191,8 @@ def create(pid, pane):
         x, y, w, h = geom.get(pid, [])
         if w >= 60 and h >= 40:
             win.move(x, y)
-            win.resize(w, h)
+            mw, mh = pane_min_size(pid)
+            win.resize(max(w, mw), max(h, mh))
     except Exception:
         pass
     win.show_all()
