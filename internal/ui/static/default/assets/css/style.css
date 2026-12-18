@@ -373,31 +373,6 @@ body {
 
 .user-psm:hover { text-decoration: underline; }
 
-.offline-pill {
-  background: rgba(255, 255, 255, 0.65);
-  border: 1px solid #b5cadf;
-  border-radius: 3px;
-  padding: 2px 7px;
-  font-size: 11px;
-  color: #6b7c8c;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.offline-pill:hover { background: rgba(255, 255, 255, 0.85); }
-
-.caret-down {
-  width: 0;
-  height: 0;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  border-top: 4px solid #1b2836;
-  flex: none;
-}
-
 /* dropdown de status — visual MSN/Windows 7 (mock menu-disponível.html) */
 .status-dd-wrapper { position: relative; margin-top: 6px; }
 

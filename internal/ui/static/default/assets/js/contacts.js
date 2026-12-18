@@ -211,7 +211,6 @@ const STATUS_ICONS = {
 };
 function setStatus(label) {
   $('#currentStatusLabel').textContent = label;
-  $('#statusPillText').textContent = label;
   $('#currentStatusIcon').src = ICONS + STATUS_ICONS[label] + '.svg';
   try { localStorage.setItem('stahc-status', label); } catch (e) {}
 }
@@ -237,7 +236,6 @@ function setStatus(label) {
     }
   };
   btn.onclick = toggleMenu;
-  $('#statusPill').onclick = toggleMenu;
   menu.querySelectorAll('.status-item[data-status]').forEach((o) => {
     o.onclick = () => {
       setStatus(o.dataset.status);
