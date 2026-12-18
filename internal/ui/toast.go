@@ -73,7 +73,8 @@ func registerToasts(srv *mesh.Server, pm *paneManager) {
 		lastMsg[conv] = time.Now()
 		mu.Unlock()
 		name := paneTitle(srv, ev.De)
-		pm.open(id, "/message.html?id="+url.QueryEscape(conv)+"&nome="+url.QueryEscape(name), name)
+		pm.open(id, "/message.html?conv="+url.QueryEscape(conv)+
+			"&pane="+url.QueryEscape(id)+"&nome="+url.QueryEscape(name), name)
 		playUhOh()
 	})
 }

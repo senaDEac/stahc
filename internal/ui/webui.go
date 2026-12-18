@@ -29,9 +29,7 @@ var webAssets embed.FS
 // 127.0.0.1 por padrão (STAHC_WEB_ADDR pode trocar o bind/porta).
 func RunChat(srv *mesh.Server, myIP string) {
 	bus := newEventBus()
-	n := newNotifier(srv, bus, myIP)
 	srv.SetChatHook(func(ev mesh.ChatEvent) {
-		n.incoming(ev)
 		bus.publish(ev)
 	})
 
@@ -45,7 +43,7 @@ func RunChat(srv *mesh.Server, myIP string) {
 
 	mux := http.NewServeMux()
 	pm := newPaneManager()
-	registerAPI(mux, srv, bus, myIP, pm, n)
+	registerAPI(mux, srv, bus, myIP, pm)
 	registerToasts(srv, pm)
 	mux.Handle("/", http.FileServer(http.FS(staticFS)))
 
@@ -262,7 +260,7 @@ func paneTitle(srv *mesh.Server, with string) string {
 	return displayIP(with)
 }
 
-func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP string, pm *paneManager, n *notifier) {
+func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP string, pm *paneManager) {
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -366,12 +364,10 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 	})
 
 	// aviso pedido pela própria página (janela aberta mas
-	// desfocada/minimizada — o servidor cuida do resto)
+	// desfocada/minimizada): com toast HTML renderiza a página;
+	// sem toast não há notificação desktop — o toast persistente
+	// de mensagem (toast.go) já cobre o aviso.
 	mux.HandleFunc("/api/notify", func(w http.ResponseWriter, r *http.Request) {
-		if n == nil {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
@@ -402,7 +398,6 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			_, _ = w.Write([]byte(html))
 			return
 		}
-		n.alert(normalizeConv(strings.TrimSpace(req.Conv)), title, body)
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 

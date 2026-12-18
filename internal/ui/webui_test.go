@@ -14,7 +14,7 @@ import (
 func testMux() *http.ServeMux {
 	srv := mesh.NewServer(nil, "fd00:57ac::1", 7777, nil)
 	mux := http.NewServeMux()
-	registerAPI(mux, srv, newEventBus(), "fd00:57ac::1", nil, nil)
+	registerAPI(mux, srv, newEventBus(), "fd00:57ac::1", nil)
 	return mux
 }
 

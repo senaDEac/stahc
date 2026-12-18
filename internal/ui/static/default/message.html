@@ -212,12 +212,16 @@
   </div>
 
   <script>
-    // Toast de nova mensagem: ?id= conversacao e ?nome= do contato
+    // Toast de nova mensagem persistente: ?conv= conversa (abre o
+    // chat), ?pane= id do pane (fecha via API) e ?nome= do contato.
+    // Não some sozinho — fica até o usuário clicar (abre o chat) ou
+    // fechar no X. Clicar no corpo todo equivale a "Abrir conversa".
     (function () {
       var q = new URLSearchParams(location.search);
-      var id = q.get("id") || "";
+      var conv = q.get("conv") || "";
+      var pane = q.get("pane") || "";
       var nome = q.get("nome") || "";
-      
+
       if (nome) {
         document.getElementById("statusMessage").textContent =
           nome + " enviou uma mensagem";
@@ -225,19 +229,6 @@
         document.getElementById("statusMessage").textContent =
           "Nova mensagem recebida";
       }
-
-      var optionsAction = document.getElementById("optionsAction");
-      var openConv = function() {
-        if (id) {
-          fetch("/api/chat/open", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: id }),
-          }).catch(function () {});
-        }
-        closeToast();
-      };
-      optionsAction.addEventListener("click", openConv);
 
       var closing = false;
       function closeToast() {
@@ -248,17 +239,30 @@
         el.style.opacity = "0";
         el.style.transform = "translateY(40%)";
         setTimeout(function () {
-          if (!id) return;
+          if (!pane) return;
           fetch("/api/ui/closed", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: id }),
+            body: JSON.stringify({ id: pane }),
           }).catch(function () {});
         }, 200);
       }
 
-      document.getElementById("toastClose").addEventListener("click", closeToast);
-      setTimeout(closeToast, 8000);
+      var openConv = function() {
+        if (conv) {
+          fetch("/api/ui/open", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ with: conv }),
+          }).catch(function () {});
+        }
+        closeToast();
+      };
+      document.getElementById("toastWindow").addEventListener("click", openConv);
+      document.getElementById("toastClose").addEventListener("click", function(e) {
+        e.stopPropagation();
+        closeToast();
+      });
     })();
   </script>
 </body>

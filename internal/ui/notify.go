@@ -8,102 +8,17 @@ import (
 	osuser "os/user"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
-
-	"stahc/internal/mesh"
 )
 
-// notifier avisa o usuário desktop sobre mensagens recebidas quando
-// nenhuma página da UI está apta a exibir o aviso (janela de chat
-// fechada / nenhum cliente SSE conectado). Páginas com a janela
-// aberta mas desfocada/minimizada chamam /api/notify; o dedup por
-// conversa evita aviso duplo entre os dois caminhos.
-type notifier struct {
-	srv  *mesh.Server
-	bus  *eventBus
-	myIP string
-
-	mu     sync.Mutex
-	last   map[string]time.Time
-	sendFn func(title, body string)
-}
-
-func newNotifier(srv *mesh.Server, bus *eventBus, myIP string) *notifier {
-	n := &notifier{
-		srv:  srv,
-		bus:  bus,
-		myIP: myIP,
-		last: map[string]time.Time{},
-	}
-	n.sendFn = n.sendDesktop
-	return n
-}
-
-// incoming é chamado pelo hook do chat a cada mensagem recebida da
-// malha (não é chamado para o que enviamos).
-func (n *notifier) incoming(ev mesh.ChatEvent) {
-	if ev.Typing || ev.Texto == "" || ev.De == n.myIP {
-		return
-	}
-	conv := ev.De
-	title := paneTitle(n.srv, ev.De)
-	if ev.Grupo != "" {
-		conv = "grupo:" + ev.Grupo
-		title = ev.Grupo + " · " + paneTitle(n.srv, ev.De)
-	}
-	if n.bus.claimed(conv) {
-		return
-	}
-	n.alert(conv, title, ev.Texto)
-}
-
-// alert dispara um aviso desktop com dedup de 3s por conversa:
-// mensagens em rajada viram um aviso só e os caminhos servidor/página
-// não duplicam o mesmo evento.
-func (n *notifier) alert(conv, title, body string) {
-	if conv == "" {
-		conv = title
-	}
-	n.mu.Lock()
-	if len(n.last) > 256 {
-		for k, t := range n.last {
-			if time.Since(t) >= 3*time.Second {
-				delete(n.last, k)
-			}
-		}
-	}
-	if t, ok := n.last[conv]; ok && time.Since(t) < 3*time.Second {
-		n.mu.Unlock()
-		return
-	}
-	n.last[conv] = time.Now()
-	n.mu.Unlock()
-	n.sendFn(title, body)
-}
-
-// sendDesktop envia notify-send para todos os buses de sessão do
-// usuário desktop (o canônico /run/user/<uid>/bus e os sockets
-// privados /tmp/dbus-* — sessões xrdp usam dbus-run-session) e toca
-// o som "message" uma vez. Assíncrono: um bus preso não atrasa a UI.
-func (n *notifier) sendDesktop(title, body string) {
-	if title == "" {
-		title = "stahc"
-	}
-	body = truncateRunes(body, 200)
-	go func() {
-		uid, home, username := desktopNotifyIdentity()
-		base := desktopEnv(uid, home)
-		for _, busAddr := range sessionBuses(uid) {
-			argv := []string{"notify-send", "-a", "stahc", "-t", "8000", "--", title}
-			if body != "" {
-				argv = append(argv, body)
-			}
-			runDesktop(username, replaceBus(base, busAddr), argv...)
-		}
-		playMessageSound(username, base)
-	}()
-}
+// Helpers de sessão desktop compartilhados pelo toast (toast.go) e
+// pelo notifyUIURL (webui.go): identificar uid/home do usuário da
+// sessão gráfica, listar os buses D-Bus dela e rodar comandos como
+// esse usuário via runuser/sudo.
+//
+// A notificação desktop de mensagens (notify-send) foi removida em
+// 18/dez/2026: o aviso de nova mensagem é o toast nativo persistente
+// (message.html via paneManager), que abre o chat ao ser clicado.
 
 // desktopNotifyIdentity devolve uid/home/usuário da sessão desktop.
 // Root notifica a sessão gráfica do usuário (roda como ele via
@@ -190,19 +105,6 @@ func runDesktop(username string, envArgs []string, argv ...string) {
 	_ = cmd.Run()
 }
 
-// playMessageSound toca o som "uh-oh!" (mensagem recebida) uma vez por
-// aviso, depois do notify-send.
-func playMessageSound(username string, envArgs []string) {
-	if p, err := exec.LookPath("canberra-gtk-play"); err == nil {
-		runDesktop(username, envArgs, p, "-f", "uh-oh")
-		return
-	}
-	if p, err := exec.LookPath("paplay"); err == nil {
-		runDesktop(username, envArgs, p,
-			"/home/Dados/projetos/stahc/internal/ui/static/default/sounds/uh-oh.mp3")
-	}
-}
-
 // normalizeConv aceita a chave de conversa usada pelas páginas (ip ou
 // "grupo:<nome>"; o index pode mandar "g:<nome>") e normaliza para o
 // formato do resto do sistema.
@@ -214,12 +116,4 @@ func normalizeConv(conv string) string {
 		return "grupo:" + conv[2:]
 	}
 	return conv
-}
-
-func truncateRunes(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	return string(r[:n]) + "…"
 }
