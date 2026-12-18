@@ -58,6 +58,10 @@ Separado do mínimo, `~/.config/stahc/shell.geom.json` guarda a
   chat) — bug histórico: a página postava `conv` no `/api/ui/closed`,
   o pane nunca saía do `paneManager` e a dedup suprimia todos os
   toasts seguintes da conversa.
+- **Abrir chat** (clique em contato ou toast): `/api/ui/open` incrementa
+  `focus` do pane; o shell compara com o último visto e dá
+  `win.present()` — a janela vem ao topo/foco tanto se é nova quanto
+  se já estava aberta atrás de outras.
 - **Fechar a janela de contatos** abre diálogo "Sair do stahc?"
   (`delete-event` no `shell.py`): **Sair** → `POST /api/quit` encerra
   o nó (offline p/ todos; o shell morre ~8s depois sem API); **Segundo
