@@ -11,9 +11,9 @@ set -euo pipefail
 # A UI (-ui) precisa da sessão gráfica do usuário desktop: detecta
 # DISPLAY/XAUTHORITY do usuário dono da sessão ativa (SUDO_USER →
 # loginctl → /run/user) e exporta para o nó. A VM não tem GPU
-# (vmwgfx/SVGA), então WEBKIT_DISABLE_COMPOSITING_MODE=1 desativa o
-# webview GTK e a UI abre no navegador — o binário ainda tenta webview,
-# navegadores em fallback e notificação com a URL.
+# (vmwgfx/SVGA), então WEBKIT_DISABLE_COMPOSITING_MODE=1 faz o shell
+# GTK entrar no modo NO_COMP (fundo opaco + aceleração NEVER) e
+# renderizar em software — a UI abre na janela nativa do stahc.
 
 SECRETS=/home/sena/.config/stahc/seed-uno.secrets
 STATE=/home/sena/.config/stahc/seed-uno.json
@@ -107,6 +107,18 @@ fi
 
 echo "✅ Segredos carregados"
 
+# Endpoint WG reportado aos peers no PeerInfo: o ip_fixo do seed
+# (fd00:57ac::2) só é alcançável DENTRO do túnel WG — sem endpoint os
+# peers não configuram o peer (AddPeer exige endpoint) e a rota vira
+# buraco negro (presença/mensagens = timeout). Tailscale é o
+# transporte real entre as máquinas.
+WG_ENDPOINT=""
+TS_IP="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
+if [ -n "${TS_IP}" ]; then
+  WG_ENDPOINT="${TS_IP}:51820"
+fi
+echo "   WG endpoint reportado: ${WG_ENDPOINT:-<vazio — peers não configuram WG até o seed>}"
+
 sleep 2
 
 # Relança o nó seed stahc0 com -ui.
@@ -130,6 +142,7 @@ setsid env \
     -state "${STATE}" \
     -peer "$STAHC_PEER" \
     -member "$STAHC_MEMBER" \
+    -endpoint "${WG_ENDPOINT}" \
     -ui > "${LOG_FILE}" 2>&1 &
 
 echo "⏳ Aguardando inicialização..."

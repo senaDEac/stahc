@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -277,6 +278,64 @@ func Addr(ipFixo string, port int) string {
 	return fmt.Sprintf("[%s]:%d", ipFixo, port)
 }
 
+// TailscaleAddrs lista os endereços das interfaces tailscale* — usados
+// para listeners de malha extras quando o ip_fixo do peer não é
+// alcançável fora do túnel WG (ex.: seed com addr fd00:57ac::).
+func TailscaleAddrs() []string {
+	var out []string
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return out
+	}
+	for _, it := range ifaces {
+		if !strings.HasPrefix(it.Name, "tailscale") {
+			continue
+		}
+		addrs, err := it.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok && ipn.IP.IsGlobalUnicast() {
+				out = append(out, ipn.IP.String())
+			}
+		}
+	}
+	return out
+}
+
+// peerAddrs retorna os endereços candidatos para falar com um peer:
+// ip_fixo:port primeiro; fallback para o host do endpoint WG reportado
+// (ex.: IP tailscale com listener extra) — cobre ip_fixo que só é
+// alcançável dentro do túnel WG quando o túnel está incompleto.
+func (s *Server) peerAddrs(ipFixo string) []string {
+	addrs := []string{Addr(ipFixo, s.port)}
+	s.mu.Lock()
+	p, ok := s.peers[ipFixo]
+	s.mu.Unlock()
+	if ok && p.Endpoint != "" {
+		if host, _, err := net.SplitHostPort(p.Endpoint); err == nil && host != "" {
+			if alt := net.JoinHostPort(host, strconv.Itoa(s.port)); alt != addrs[0] {
+				addrs = append(addrs, alt)
+			}
+		}
+	}
+	return addrs
+}
+
+// dialPeer conecta ao peer tentando ip_fixo e depois os fallbacks.
+func (s *Server) dialPeer(ipFixo string) (*protocol.Conn, error) {
+	var lastErr error
+	for _, a := range s.peerAddrs(ipFixo) {
+		c, err := protocol.Dial(a)
+		if err == nil {
+			return c, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
 // Serve escuta envelopes até ln fechar. Despacha por tipo:
 // PEER_EXCHANGE → hot-add no WG; MSG_1TO1 → log no console.
 func (s *Server) Serve(ln net.Listener) error {
@@ -496,13 +555,26 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 	if old, ok := s.peers[p.IpFixo]; ok && old.WgPubkey == p.WgPubkey {
 		// Mesmo peer: aproveita para completar campos que faltavam
 		// (ex.: id_pubkey aprendido depois via PRESENCE/announce).
+		learnedEP := false
 		if old.IdPubkey == "" {
 			old.IdPubkey = p.IdPubkey
 		}
-		if old.Endpoint == "" {
+		if old.Endpoint == "" && p.Endpoint != "" {
 			old.Endpoint = p.Endpoint
+			learnedEP = true
 		}
 		s.mu.Unlock()
+		// Endpoint aprendido tardiamente (ex.: seed que antes não
+		// reportava): sem AddPeer a rota existe mas o túnel WG nunca
+		// é configurado — ip_fixo vira buraco negro.
+		if learnedEP {
+			cidr := p.IpFixo + "/128"
+			if err := s.node.AddPeer(p.WgPubkey, p.Endpoint, cidr, 25); err != nil {
+				fmt.Fprintf(os.Stderr, "peer %s: %v\n", p.IpFixo, err)
+			} else if err := s.node.AddRoute(cidr); err != nil {
+				fmt.Fprintf(os.Stderr, "rota %s: %v\n", cidr, err)
+			}
+		}
 		return
 	}
 	s.peers[p.IpFixo] = p
@@ -651,8 +723,17 @@ func (s *Server) sendPresenceAll() {
 			continue
 		}
 		go func(ip string) {
-			if err := SendPresence(s.self, ip, s.port); err != nil {
-				fmt.Fprintf(os.Stderr, "presence para %s: %v\n", ip, err)
+			var lastErr error
+			for _, a := range s.peerAddrs(ip) {
+				if err := sendPresenceAddr(s.self, a); err == nil {
+					lastErr = nil
+					break
+				} else {
+					lastErr = err
+				}
+			}
+			if lastErr != nil {
+				fmt.Fprintf(os.Stderr, "presence para %s: %v\n", ip, lastErr)
 			}
 		}(p.IpFixo)
 	}
@@ -1682,7 +1763,7 @@ func (s *Server) gossipUpdate(u *pb.UpdateNotice, msgID string) {
 // deliver tenta enviar um envelope a um peer. Em caso de MSG_1TO1
 // entregue, registra no histórico local.
 func (s *Server) deliver(env *pb.Envelope, peerIP string) error {
-	c, err := protocol.Dial(Addr(peerIP, s.port))
+	c, err := s.dialPeer(peerIP)
 	if err != nil {
 		return err
 	}
@@ -1763,11 +1844,17 @@ func Announce(my *pb.PeerInfo, peerIP string, port int) error {
 
 // SendPresence envia um heartbeat PRESENCE para um peer.
 func SendPresence(self *pb.PeerInfo, peerIP string, port int) error {
+	return sendPresenceAddr(self, Addr(peerIP, port))
+}
+
+// sendPresenceAddr envia PRESENCE para um endereço já resolvido
+// (usado pelo fallback de peerAddrs).
+func sendPresenceAddr(self *pb.PeerInfo, addr string) error {
 	ipFixo := ""
 	if self != nil {
 		ipFixo = self.IpFixo
 	}
-	c, err := protocol.Dial(Addr(peerIP, port))
+	c, err := protocol.Dial(addr)
 	if err != nil {
 		return err
 	}

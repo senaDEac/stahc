@@ -170,12 +170,25 @@ O verify (`scripts/bin/stahc-verify.sh`) valida (exit ≠ 0 se houver falha):
 - **vine**: `stahc-vine join` com `-ui`, web UI respondendo em `127.0.0.1:38306`, **exatamente 1** shell GTK (`python3 /tmp/stahc-shell*`) — shells duplicados competem pelas mesmas panes;
 - **uno** (via ssh): idem para `stahc-uno seed` e `127.0.0.1:38305`;
 - **persistência de janelas**: `shell.py` tem o restore (`geom.get`+`win.resize`) e o `shell.geom.json` das duas máquinas tem `[x,y,w,h]` (ou +flag) por pane — posição e tamanho persistem entre sessões; valores fora de faixa ou abaixo de 200×200 reprovam;
+- **presença bidirecional**: `/api/state` dos dois lados deve mostrar o `my_ip` do outro como contato `online:true` — presença é heartbeat TCP `ip_fixo:7777`; se um lado vê o outro vermelho, a malha está assimétrica (ver seção "Presença/malha" abaixo).
 
 Regras derivadas:
 
 - Mudança em `internal/ui/**` embutida no binário ⇒ **rebuild + relaunch dos DOIS nós** (shell.py vai por `go:embed`) + verify.
 - Se o verify acusar shell duplicado: `pkill -f 'stahc-shell'` nos dois lados e relançar — órfãos de nós mortos reconectam na porta da API nova e abrem janelas em dobro.
 - Falha de ssh no verify ⇒ tratar como "uno não verificável", não como sucesso — checar tailnet antes.
+
+## Presença/malha — como a comunicação entre os dois usuários funciona
+
+Documentado em 18/dez/2026 após depurar a assimetria "vine verde, uno vermelho":
+
+- **Presença = heartbeat TCP**: cada nó envia `PRESENCE` a cada 15s para `ip_fixo:7777` de cada peer; marcar online = ter recebido qualquer envelope do peer dentro de 3× intervalo (~45s, janela do `/api/state`).
+- **ip_fixo ≠ endereço alcançável**: o `ip_fixo` do seed é `fd00:57ac::2` — só roteável DENTRO do túnel WG stahc. O do join é o IPv6 do Tailscale (`fd7a:115c:a1e0::/48`). Por isso a direção que funciona "de graça" é a que disca um ip_fixo tailscale.
+- **PeerInfo.Endpoint é obrigatório para o WG**: `Learn()`/`addPeer()` só chama `AddPeer` (crypto peer + rota) quando o peer reporta `endpoint`. O seed **não tinha** flag `-endpoint` e nunca reportava → peers criavam a rota `fd00:57ac::2/128` mas nunca configuravam o peer WG → buraco negro (foi a causa raiz do timeout `presence para fd00:57ac::2`). Corrigido: `seed`/`wg` aceitam `-endpoint` e `uno-launch-stahc.sh` passa `<tailscale-ip4>:51820`.
+- **Merge de peer aprende endpoint tardiamente**: se um peer já conhecido passa a reportar endpoint (ex.: seed atualizado), `addPeer` chama `AddPeer`+`AddRoute` na hora — antes retornava cedo e o túnel nunca se configurava sem restart.
+- **Fallback de malha via Tailscale**: cada nó abre listeners extras de malha nos IPs do `tailscale0` (`malha também ouvindo em ... (tailscale)`) e `dialPeer`/`peerAddrs` tentam `ip_fixo:7777` e depois `endpoint-host:7777`. Cobre qualquer ip_fixo inalcançável fora do WG — presença, chat e outbox usam `deliver`/`sendPresenceAll` que já passam pelo fallback. Tráfego nesses listeners chega criptografado pelo tailscale (não expõe o protocolo em claro na LAN).
+- **WG handshake flui mas dados não**: o túnel WG vine↔uno completa handshake (vimos UDP 51820↔51824 via tcpdump) mas nenhum pacote IP atravessa o TUN (RX=0 nos dois lados) — overlay segue quebrado para dados; o fallback torna isso irrelevante para presença/chat entre estas máquinas. Se um dia fd00:57ac voltar a ser necessário, investigar allowed_ips/rotação de sessão do wireguard-go.
+- **Shells órfãos**: `startShell` agora dá `pkill -f 'python3 /tmp/stahc-shell-'` antes de subir — shell de nó morto reconectava na API do nó novo e abria janelas em dobro.
 
 ## Nós stahc (TUN) — coordenação obrigatória
 

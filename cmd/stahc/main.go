@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -309,6 +310,7 @@ func cmdWG(args []string) error {
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha (chat/peer-exchange); 0 desativa")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
 	consoleTo := fs.String("console", "", "ip_fixo para chat interativo no stdin (console)")
+	endpoint := fs.String("endpoint", "", "endpoint WG público a reportar (IP:porta)")
 	uiFlag := fs.Bool("ui", false, "abre UI web local (http://127.0.0.1:porta)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -357,7 +359,7 @@ func cmdWG(args []string) error {
 	fmt.Fprintf(os.Stderr, "endereço %s atribuído a %s — túnel ativo (Ctrl+C para sair)\n", *addr, *name)
 
 	if *meshPort > 0 {
-		self := &pb.PeerInfo{WgPubkey: pub, IpFixo: strings.SplitN(*addr, "/", 2)[0]}
+		self := &pb.PeerInfo{WgPubkey: pub, IpFixo: strings.SplitN(*addr, "/", 2)[0], Endpoint: *endpoint}
 		signer, err := crypto.LoadOrCreate()
 		if err != nil {
 			return err
@@ -408,6 +410,7 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 		}
 	}
 	applyUpdateEnv(srv)
+	serveMeshTailscale(srv, port)
 	go srv.RunHeartbeat(presence)
 	go func() {
 		time.Sleep(2 * time.Second) // deixa a malha estabilizar
@@ -425,6 +428,21 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 		select {}
 	}
 	return srv.Serve(ln)
+}
+
+// serveMeshTailscale abre listeners de malha extras nos endereços
+// tailscale* — fallback quando o ip_fixo do peer não é alcançável
+// fora do túnel WG (ex.: seed com addr fd00:57ac::). O tráfego nesses
+// listeners chega criptografado pelo próprio tailscale.
+func serveMeshTailscale(srv *mesh.Server, port int) {
+	for _, ta := range mesh.TailscaleAddrs() {
+		ln, err := protocol.Listen(net.JoinHostPort(ta, strconv.Itoa(port)))
+		if err != nil {
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "malha também ouvindo em %s (tailscale)\n", ln.Addr())
+		go srv.Serve(ln)
+	}
 }
 
 // cmdSeed sobe um seed completo: nó WG + bootstrap de resgate + malha.
@@ -449,6 +467,7 @@ func cmdSeed(args []string) error {
 	stateFile := fs.String("state", "", "arquivo de registro persistente (JSON)")
 	meshPort := fs.Int("mesh", 7777, "porta TCP da malha; 0 desativa")
 	presence := fs.Duration("presence", 15*time.Second, "intervalo do heartbeat PRESENCE; 0 desativa")
+	endpoint := fs.String("endpoint", "", "endpoint WG público a reportar (IP:porta) — sem ele os peers não configuram o túnel WG até este ip_fixo")
 	uiFlag := fs.Bool("ui", false, "abre UI web local (http://127.0.0.1:porta)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -550,8 +569,9 @@ func cmdSeed(args []string) error {
 			}
 		}
 		applyUpdateEnv(srv)
+		serveMeshTailscale(srv, *meshPort)
 		if pub, err := node.PublicKey(); err == nil {
-			srv.SetSelf(&pb.PeerInfo{WgPubkey: pub, IpFixo: myIP})
+			srv.SetSelf(&pb.PeerInfo{WgPubkey: pub, IpFixo: myIP, Endpoint: *endpoint})
 		} else {
 			fmt.Fprintf(os.Stderr, "seed: public key WG: %v\n", err)
 		}

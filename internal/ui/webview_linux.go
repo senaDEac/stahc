@@ -48,6 +48,10 @@ func startShell(apiBase string) bool {
 		fmt.Fprintf(os.Stderr, "ui web: shell script: %v\n", err)
 		return false
 	}
+	// Shells de nós anteriores ficam órfãos na troca de processo e
+	// reconectam na API nova, abrindo as mesmas janelas em dobro —
+	// derruba qualquer shell stahc prévio antes de subir o novo.
+	_ = exec.Command("pkill", "-f", "python3 /tmp/stahc-shell-").Run()
 	var cmd *exec.Cmd
 	if os.Geteuid() == 0 {
 		if name, uid, home := desktopSession(); name != "" {

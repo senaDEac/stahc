@@ -168,6 +168,33 @@ else
   bad "geom uno: $uout"
 fi
 
+# ---------- 7. Presença bidirecional vine <-> uno ----------
+# Cada lado deve ver o ip_fixo do outro como contato ONLINE —
+# sem isso a UI mostra o outro usuário vermelho (presença é
+# heartbeat TCP ip_fixo:7777, com fallback p/ endpoint tailscale).
+hdr "presença bidirecional"
+# baixa os dois states e compara aqui
+vstate=$(curl -sf -m 4 http://127.0.0.1:38306/api/state 2>/dev/null)
+ustate=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  'curl -sf -m 4 http://127.0.0.1:38305/api/state' 2>/dev/null)
+if [ -z "$vstate" ] || [ -z "$ustate" ]; then
+  bad "não foi possível ler /api/state dos dois lados"
+else
+  pres=$(python3 -c '
+import json, sys
+v = json.loads(sys.argv[1]); u = json.loads(sys.argv[2])
+def sees(me, other):
+    return any(c.get("ip") == other["my_ip"] and c.get("online")
+               for c in me.get("contacts", []))
+print("vine->uno:%s uno->vine:%s" % (sees(v,u), sees(u,v)))
+' "$vstate" "$ustate")
+  echo "  $pres"
+  case "$pres" in
+    *vine-\>uno:True*uno-\>vine:True*|*"vine->uno:True uno->vine:True"*) ok "presença verde nos dois sentidos" ;;
+    *) bad "presença assimétrica: $pres (um lado vê o outro vermelho)" ;;
+  esac
+fi
+
 # ---------- resumo ----------
 echo
 echo "== resultado: $PASS ok, $WARN avisos, $FAIL falhas =="
