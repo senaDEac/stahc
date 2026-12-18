@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -91,6 +92,39 @@ func (l *List) Remove(ip string) error {
 	defer l.mu.Unlock()
 	delete(l.ips, ip)
 	return l.save()
+}
+
+// SetAlias atualiza (ou cria) a entrada de um contato no formato
+// "alias|ip_fixo", preservando o ip_fixo e trocando apenas o alias.
+// Se não houver entrada para o ip, cria uma nova.
+func (l *List) SetAlias(ip, alias string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.reload()
+	// remove qualquer entrada existente para este ip (com ou sem alias)
+	for e := range l.ips {
+		if contactIP(e) == ip {
+			delete(l.ips, e)
+		}
+	}
+	l.ips[contactEntry(alias, ip)] = true
+	return l.save()
+}
+
+// contactEntry monta uma entrada de contacts.json no formato "alias|ip".
+func contactEntry(alias, ip string) string {
+	if alias == "" {
+		return ip
+	}
+	return alias + "|" + ip
+}
+
+// contactIP extrai o ip_fixo de uma entrada "alias|ip" ou "ip".
+func contactIP(entry string) string {
+	if i := strings.LastIndex(entry, "|"); i >= 0 {
+		return entry[i+1:]
+	}
+	return entry
 }
 
 func (l *List) save() error {

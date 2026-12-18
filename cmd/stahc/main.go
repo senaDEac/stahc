@@ -57,6 +57,7 @@ comandos:
   contact   gerencia contatos locais (-add ip [-name n] / -del / -list)
   group     gerencia grupos locais (-join / -leave / -list)
   history   histórico local de mensagens (-with ip -n N)
+  alias     consulta/define o apelido de exibição do membro
   status    saúde local do nó (estado em disco, totais)
   version   versão do binário
   release   builda release versionado e registra como asset
@@ -121,6 +122,8 @@ func main() {
 		err = cmdContact(os.Args[2:])
 	case "status":
 		err = cmdStatus(os.Args[2:])
+	case "alias":
+		err = cmdAlias(os.Args[2:])
 	case "group":
 		err = cmdGroup(os.Args[2:])
 	case "grouprole":
@@ -1627,6 +1630,13 @@ func contactPath() string {
 	return ""
 }
 
+func aliasPath() string {
+	if p := mustBlockPath(); p != "" {
+		return filepath.Join(filepath.Dir(p), "alias.json")
+	}
+	return ""
+}
+
 // contactEntry é uma linha de contacts.json: "alias|ip_fixo" ou só "ip_fixo".
 func contactEntry(alias, ip string) string {
 	if alias == "" {
@@ -1728,6 +1738,46 @@ func cmdStatus(args []string) error {
 		}
 		fmt.Printf("%-14s %d mensagens\n", "histórico", n)
 	}
+	return nil
+}
+
+// cmdAlias consulta ou define o apelido de exibição deste membro
+// (propagado aos contatos via heartbeat PRESENCE).
+//
+//	stahc alias                 # mostra o alias atual
+//	stahc alias -set pai        # define o alias e propaga aos contatos
+func cmdAlias(args []string) error {
+	fs := flag.NewFlagSet("alias", flag.ExitOnError)
+	set := fs.String("set", "", "define o apelido de exibição")
+	fs.Parse(args)
+
+	p := aliasPath()
+	if p == "" {
+		return fmt.Errorf("home indisponível")
+	}
+
+	if *set != "" {
+		data, _ := json.MarshalIndent(map[string]string{"alias": *set}, "", "  ")
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			return err
+		}
+		fmt.Printf("alias definido: %s\n", *set)
+		return nil
+	}
+
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		fmt.Println("(sem alias definido)")
+		return nil
+	}
+	var data struct {
+		Alias string `json:"alias"`
+	}
+	if json.Unmarshal(raw, &data) != nil || data.Alias == "" {
+		fmt.Println("(sem alias definido)")
+		return nil
+	}
+	fmt.Printf("alias: %s\n", data.Alias)
 	return nil
 }
 
