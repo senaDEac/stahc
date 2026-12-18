@@ -97,12 +97,10 @@ def create(pid, pane):
     global order
     toast = pid.startswith("toast:")
     win = Gtk.Window(title=pane.get("title") or "stahc")
-    # janela ARGB transparente: sem o visual RGBA explícito o muffin
-    # ignora o alpha e a janela fica sólida/preta
-    if vis := win.get_screen().get_rgba_visual():
-        win.set_visual(vis)
-    win.set_app_paintable(True)
     if not NO_COMP:
+        if vis := win.get_screen().get_rgba_visual():
+            win.set_visual(vis)
+        win.set_app_paintable(True)
         win.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(0, 0, 0, 0))
     if toast:
         # banner "acabou de entrar": sem moldura, sem barra de tarefas,
@@ -116,10 +114,16 @@ def create(pid, pane):
         win.stick()
         win.set_default_size(328, 118)
     else:
-        win.set_default_size(920, 640)
-    # chats: tamanho mínimo fixo 490x470 para qualquer janela de chat
-    if pid.startswith("chat:"):
-        win.set_size_request(490, 470)
+        # tamanho mínimo da janela: usa o último tamanho registrado em
+        # ~/.config/stahc/shell.geom.json (x, y, w, h), com fallback 200x200.
+        # Cada pane (contacts e cada chat) preserva seu próprio mínimo.
+        _gx, _gy, _gw, _gh = geom.get(pid, [0, 0, 200, 200])
+        if _gw < 60:
+            _gw = 200
+        if _gh < 40:
+            _gh = 200
+        win.set_default_size(max(_gw, 200), max(_gh, 200))
+        win.set_size_request(max(_gw, 200), max(_gh, 200))
     off = (order % 6) * 28
     win.move(80 + off, 60 + off)
     order += 1
@@ -133,9 +137,16 @@ def create(pid, pane):
     # aceleração forçada: sem ela o WebKit cai em software rendering e
     # backdrop-filter (vidro fosco do CSS) é ignorado
     settings = WebKit2.Settings()
-    settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
+    if NO_COMP:
+        settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+    else:
+        settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
     web.set_settings(settings)
-    win.add(web)
+    web.set_size_request(200, 200)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    box.set_size_request(200, 200)
+    box.pack_start(web, True, True, 0)
+    win.add(box)
     url = pane.get("url", "")
     if url.startswith("/"):
         # pane com URL relativa (toast): resolve contra a API local

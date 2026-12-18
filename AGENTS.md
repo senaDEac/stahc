@@ -95,7 +95,7 @@ sshfs vine:/home/Dados/projetos/stahc /home/Dados/projetos/stahc \
   -o reconnect,ServerAliveInterval=15,ServerAliveCountMax=3
 
 # verificar
-ls /home/Dados/projetos/stahc    # deve mostrar 00-doc, 00-install, 00-scripts, msn-, AGENTS.md
+ls /home/Dados/projetos/stahc    # deve mostrar 00-doc, 00-install, scripts/bin, msn-, AGENTS.md
 
 # desmontar
 fusermount3 -u /home/Dados/projetos/stahc
@@ -114,6 +114,26 @@ Depende de: `ssh vine` funcionando (porta 22) + `~/.opencode/bin/opencode` no vi
 ### 5. Teclado ABNT2 (unoserver)
 
 Layout já configurado: `br` + variante `abnt2` (sessão via `setxkbmap`, persistente em `/etc/default/keyboard` e `~/.xprofile`). Para reaplicar: `setxkbmap -layout br -variant abnt2`.
+
+## Scripts de build/launch
+
+### scripts/bin/
+
+Apenas 4 scripts permanecem (pasta `scripts/` apagada exceto `bin/`):
+
+| Script | Função | Máquina |
+|--------|--------|---------|
+| `vine-build-stahc.sh` | Build binário `stahc-vine` | Vine |
+| `vine-launch-stahc.sh` | Launch nó `stahc3` (join) | Vine |
+| `uno-build-stahc.sh` | Build binário `stahc-uno` | UnoServer |
+| `uno-launch-stahc.sh` | Launch nó `stahc0` (seed) | UnoServer |
+
+**Padrões comuns:**
+- `set -euo pipefail`
+- Validação pré/pós-requisitos
+- Log estruturado em arquivos dedicados
+- Mensagens com emojis (🚀 ✅ ❌ ⚠️ ⏳)
+- Verificação de processos e listeners
 
 ## Nós stahc (TUN) — coordenação obrigatória
 

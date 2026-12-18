@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+
+sudo apt-get update && sudo apt-get install cloudflared
+sudo sudo cloudflared service install eyJhIjoiODA3NzFkOWU4YzI5YjcxZjRlMGIwNWEwODU4YzdkZDYiLCJ0IjoiM2IzNjE3MGUtM2NiNC00NDU2LWI1YzItNWUyYTEzNTE5NTEwIiwicyI6Ik1Ua3lZV0UxWTJNdE1qbGlZUzAwWVRreUxUa3hNakF0T0RrME5EYzNPREpoTkRRNCJ9

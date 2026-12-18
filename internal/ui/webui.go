@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	osuser "os/user"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -53,6 +54,13 @@ func RunChat(srv *mesh.Server, myIP string) {
 		addr = "127.0.0.1:0"
 	}
 	ln, err := net.Listen("tcp", addr)
+	if err != nil && addr != "127.0.0.1:0" {
+		// Porta fixa ocupada (ex.: nó anterior ainda vivo): sem a UI a
+		// malha continuaria headless sem aviso — cai para porta efêmera.
+		fmt.Fprintf(os.Stderr, "ui web: listen %s: %v — usando porta efêmera\n", addr, err)
+		addr = "127.0.0.1:0"
+		ln, err = net.Listen("tcp", addr)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ui web: listen %s: %v\n", addr, err)
 		return
@@ -597,37 +605,224 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 	})
 }
 
-// openBrowser abre a UI no navegador padrão. Quando o nó roda como root
-// (necessário p/ TUN), navegadores como Brave/Firefox recusam abrir na
-// sessão do usuário desktop — então delegamos o xdg-open para o usuário
-// da sessão (SUDO_USER ou dono de /run/user/<uid>/bus).
+// openBrowser abre a UI no navegador padrão, de forma assíncrona.
+// xdg-open sozinho falha em silêncio em sessões xrdp/headless e quando
+// o nó roda como root (necessário p/ TUN) o navegador da sessão do
+// usuário precisa ser invocado via runuser/sudo. Por isso: dispara uma
+// notificação desktop com a URL (rede de segurança — a UI nunca fica
+// inalcançável), tenta uma lista de browsers conhecidos e repete algumas
+// vezes para cobrir sessão gráfica que ainda está subindo.
 func openBrowser(url string) {
-	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
-		if name, uid, home := desktopSession(); name != "" {
-			openBrowserAsUser(name, uid, home, url)
+	go func() {
+		notifyUIURL(url)
+		if tryOpenBrowser(url) {
+			fmt.Fprintf(os.Stderr, "ui web: navegador aberto: %s\n", url)
 			return
 		}
+		for i := 0; i < 2; i++ {
+			time.Sleep(5 * time.Second)
+			if tryOpenBrowser(url) {
+				fmt.Fprintf(os.Stderr, "ui web: navegador aberto (tentativa %d): %s\n", i+2, url)
+				return
+			}
+		}
+		fmt.Fprintf(os.Stderr, "ui web: falha ao abrir navegador — UI disponível em %s\n", url)
+	}()
+}
+
+// tryOpenBrowser faz uma rodada de tentativa: todos os browsers
+// candidatos, na ordem, até o primeiro que abrir de fato.
+func tryOpenBrowser(url string) bool {
+	if runtime.GOOS == "linux" {
+		if os.Geteuid() == 0 {
+			if name, uid, home := desktopSession(); name != "" {
+				display := resolveDisplay(uid, home)
+				for _, c := range browserCandidates(display) {
+					argv := append([]string{c.bin}, c.args(url)...)
+					if openBrowserAsUser(name, uid, home, argv...) {
+						return true
+					}
+				}
+				return false
+			}
+		}
+		for _, c := range browserCandidates(os.Getenv("DISPLAY")) {
+			argv := append([]string{c.bin}, c.args(url)...)
+			if runBrowserCmd(exec.Command(argv[0], argv[1:]...)) {
+				return true
+			}
+		}
+		return false
 	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
-	case "linux":
-		cmd = exec.Command("xdg-open", url)
 	case "darwin":
 		cmd = exec.Command("open", url)
 	case "windows":
 		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
 	default:
+		return false
+	}
+	return cmd.Start() == nil
+}
+
+// browserCandidate é um navegador candidato: bin + args(url) monta o
+// argv completo. Navegadores single-instance (firefox/chromium) recebem
+// um profile/diretório de dados dedicado por display — sem isso, a URL
+// faz remoting para uma instância já aberta em OUTRO display (ex.:
+// firefox rodando no :0 captura a chamada feita no :10 e a janela
+// aparece na sessão errada).
+type browserCandidate struct {
+	bin  string
+	args func(url string) []string
+}
+
+// browserCandidates devolve os navegadores instalados. Os browsers com
+// profile isolado vêm primeiro (garantem janela no display certo); os
+// wrappers genéricos (xdg-open etc.) por último — podem cair no
+// remoting para display errado, mas servem de último recurso.
+func browserCandidates(display string) []browserCandidate {
+	safe := sanitizeDisplay(display)
+	ffProfile := filepath.Join(os.TempDir(), "stahc-ui-"+safe+"-ff")
+	chromeProfile := filepath.Join(os.TempDir(), "stahc-ui-"+safe+"-chrome")
+	// firefox --profile exige diretório existente (senão abre o diálogo
+	// "Profile Missing"); chromium cria o --user-data-dir sozinho, mas
+	// criar não custa nada e mantém os dois simétricos.
+	_ = os.MkdirAll(ffProfile, 0o700)
+	_ = os.MkdirAll(chromeProfile, 0o700)
+	ffArgs := func(url string) []string { return []string{"--profile", ffProfile, url} }
+	chromeArgs := func(url string) []string {
+		return []string{"--user-data-dir=" + chromeProfile, url}
+	}
+	plain := func(url string) []string { return []string{url} }
+	candidates := []browserCandidate{
+		{"firefox", ffArgs},
+		{"firefox-esr", ffArgs},
+		{"chromium", chromeArgs},
+		{"chromium-browser", chromeArgs},
+		{"google-chrome", chromeArgs},
+		{"google-chrome-stable", chromeArgs},
+		{"brave-browser", chromeArgs},
+		{"microsoft-edge", chromeArgs},
+		{"microsoft-edge-stable", chromeArgs},
+		{"xdg-open", plain},
+		{"x-www-browser", plain},
+		{"sensible-browser", plain},
+	}
+	var out []browserCandidate
+	for _, c := range candidates {
+		if _, err := exec.LookPath(c.bin); err == nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// sanitizeDisplay normaliza a display para uso em nome de diretório:
+// remove o número de tela (":10.0" → ":10") e troca não-alfanuméricos.
+func sanitizeDisplay(display string) string {
+	if i := strings.Index(display, "."); i >= 0 {
+		display = display[:i]
+	}
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '-'
+	}, display)
+}
+
+// runBrowserCmd inicia cmd e considera sucesso quando o processo fica
+// de pé (browser de verdade não retorna) ou sai com código 0 dentro de
+// 3s (wrappers como xdg-open/sensible-browser). Se sair com erro antes,
+// o candidato falhou e o próximo é tentado.
+func runBrowserCmd(cmd *exec.Cmd) bool {
+	if err := cmd.Start(); err != nil {
+		return false
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		return err == nil
+	case <-time.After(3 * time.Second):
+		return true
+	}
+}
+
+// notifyUIURL dispara uma notificação desktop persistente com a URL da
+// UI. É a garantia final: mesmo que nenhuma janela abra (ou abra atrás
+// de outras), o usuário tem um aviso clicável apontando para a UI.
+func notifyUIURL(url string) {
+	if runtime.GOOS != "linux" {
 		return
 	}
-	_ = cmd.Start()
+	var username, uid, home string
+	if os.Geteuid() == 0 {
+		var n, u, h string
+		n, u, h = desktopSession()
+		if n == "" {
+			return
+		}
+		username, uid, home = n, u, h
+	} else if u, err := osuser.Current(); err == nil {
+		uid, home = u.Uid, u.HomeDir
+	} else {
+		return
+	}
+	body := fmt.Sprintf("<a href=\"%s\">%s</a>", url, url)
+	go func() {
+		envBase := desktopEnv(uid, home)
+		// sessões xrdp usam dbus-run-session (socket privado em
+		// /tmp/dbus-*) — notifica em todos os buses da sessão, como o
+		// notifier de mensagens já faz.
+		buses := sessionBuses(uid)
+		if len(buses) == 0 {
+			buses = []string{""}
+		}
+		for _, bus := range buses {
+			envArgs := envBase
+			if bus != "" {
+				envArgs = replaceBus(envBase, bus)
+			}
+			runDesktop(username, envArgs,
+				"notify-send", "-a", "stahc", "-u", "normal", "-t", "15000", "--",
+				"stahc — UI", body)
+		}
+	}()
 }
 
 // desktopSession descobre o usuário da sessão gráfica ativa quando o
 // processo é root. Retorna username, uid e home ("" se não achar).
+// Ordem: SUDO_USER (lançamento via sudo — caso dos scripts), sessão
+// gráfica ativa via loginctl (ignora sessões mortas/fechadas) e, por
+// fim, o primeiro /run/user/<uid>/bus.
 func desktopSession() (name, uid, home string) {
 	if u := os.Getenv("SUDO_USER"); u != "" && u != "root" {
 		if usr, err := osuser.Lookup(u); err == nil {
 			return usr.Username, usr.Uid, usr.HomeDir
+		}
+	}
+	if out, err := exec.Command("loginctl", "list-sessions", "--no-legend").Output(); err == nil {
+		for _, line := range strings.Split(string(out), "\n") {
+			f := strings.Fields(line)
+			if len(f) == 0 {
+				continue
+			}
+			sid := f[0]
+			if sessionProp(sid, "Active") != "yes" || sessionProp(sid, "Class") != "user" {
+				continue
+			}
+			switch sessionProp(sid, "Type") {
+			case "x11", "wayland", "mir":
+			default:
+				continue
+			}
+			if u := sessionProp(sid, "UID"); u != "" {
+				if usr, err := osuser.LookupId(u); err == nil {
+					return usr.Username, usr.Uid, usr.HomeDir
+				}
+			}
 		}
 	}
 	entries, err := os.ReadDir("/run/user")
@@ -648,17 +843,122 @@ func desktopSession() (name, uid, home string) {
 	return "", "", ""
 }
 
+// sessionProp lê uma propriedade de uma sessão do loginctl
+// (Active, Class, Type, UID...).
+func sessionProp(sid, prop string) string {
+	out, err := exec.Command("loginctl", "show-session", sid, "-p", prop, "--value").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// resolveDisplay descobre a DISPLAY da sessão gráfica do usuário dono
+// do uid. $DISPLAY do processo tem prioridade; senão procura o
+// Xorg/Xvfb/Xephyr do usuário em /tmp/.X11-unix — prefere displays
+// diferentes de :0, que costumam ser a sessão real (o :0 pode ser o
+// greeter/lightdm ou uma sessão antiga).
+func resolveDisplay(uid, home string) string {
+	if d := os.Getenv("DISPLAY"); d != "" {
+		return d
+	}
+	username := ""
+	if usr, err := osuser.LookupId(uid); err == nil {
+		username = usr.Username
+	}
+	if username == "" {
+		return ":0"
+	}
+	socks, _ := filepath.Glob("/tmp/.X11-unix/X[0-9]*")
+	var nums []string
+	for _, s := range socks {
+		nums = append(nums, strings.TrimPrefix(filepath.Base(s), "X"))
+	}
+	sort.Strings(nums)
+	// duas passadas: não-:0 primeiro, :0 por último
+	for _, wantZero := range []bool{false, true} {
+		for _, num := range nums {
+			if (num == "0") != wantZero {
+				continue
+			}
+			pat := fmt.Sprintf("(Xorg|Xvfb|Xephyr) :%s( |$)", num)
+			if exec.Command("pgrep", "-u", username, "-f", pat).Run() == nil {
+				return ":" + num
+			}
+		}
+	}
+	return ":0"
+}
+
+// resolveXauthority descobre o XAUTHORITY da sessão gráfica. Ordem:
+// $XAUTHORITY válido → ~/.Xauthority (padrão lightdm e xrdp) → arquivo
+// -auth do cmdline do Xorg daquela display.
+func resolveXauthority(display, uid, home string) string {
+	if x := os.Getenv("XAUTHORITY"); x != "" {
+		if _, err := os.Stat(x); err == nil {
+			return x
+		}
+	}
+	def := home + "/.Xauthority"
+	if _, err := os.Stat(def); err == nil {
+		return def
+	}
+	if p := xorgAuthPath(display, uid, home); p != "" {
+		return p
+	}
+	return def
+}
+
+// xorgAuthPath extrai o caminho do -auth do processo Xorg/Xvfb da
+// display informada. Caminhos relativos são resolvidos contra o home
+// do usuário (o Xorg do xrdp roda com cwd no home).
+func xorgAuthPath(display, uid, home string) string {
+	num := strings.TrimPrefix(display, ":")
+	if i := strings.Index(num, "."); i >= 0 {
+		num = num[:i]
+	}
+	if num == "" {
+		return ""
+	}
+	username := ""
+	if usr, err := osuser.LookupId(uid); err == nil {
+		username = usr.Username
+	}
+	if username == "" {
+		return ""
+	}
+	pat := fmt.Sprintf("(Xorg|Xvfb|Xephyr) :%s( |$)", num)
+	out, err := exec.Command("pgrep", "-u", username, "-f", pat).Output()
+	if err != nil {
+		return ""
+	}
+	for _, pid := range strings.Fields(string(out)) {
+		raw, err := os.ReadFile("/proc/" + pid + "/cmdline")
+		if err != nil {
+			continue
+		}
+		args := strings.Split(strings.ReplaceAll(string(raw), "\x00", " "), " ")
+		for i, a := range args {
+			if a != "-auth" || i+1 >= len(args) {
+				continue
+			}
+			p := args[i+1]
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(home, p)
+			}
+			if _, err := os.Stat(p); err == nil {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
 // desktopEnv monta o ambiente da sessão gráfica do usuário (DISPLAY,
 // XAUTHORITY, DBUS, XDG_RUNTIME_DIR, WAYLAND).
 func desktopEnv(uid, home string) []string {
-	display := os.Getenv("DISPLAY")
-	if display == "" {
-		display = ":0"
-	}
-	xauth := os.Getenv("XAUTHORITY")
-	if xauth == "" {
-		xauth = home + "/.Xauthority"
-	}
+	display := resolveDisplay(uid, home)
+	xauth := resolveXauthority(display, uid, home)
 	env := []string{
 		"DISPLAY=" + display,
 		"XAUTHORITY=" + xauth,
@@ -684,13 +984,10 @@ func asDesktopUser(username, uid, home string, args ...string) *exec.Cmd {
 	return exec.Command("sudo", full...)
 }
 
-// openBrowserAsUser roda xdg-open como o usuário do desktop, com o
-// ambiente de sessão (DISPLAY/XAUTHORITY/DBUS/XDG_RUNTIME_DIR).
-func openBrowserAsUser(username, uid, home, url string) {
-	cmd := asDesktopUser(username, uid, home, "xdg-open", url)
-	go func() {
-		if err := cmd.Run(); err != nil {
-			fmt.Fprintf(os.Stderr, "ui web: abrir navegador como %s: %v\n", username, err)
-		}
-	}()
+// openBrowserAsUser roda argv... com o ambiente da sessão gráfica do
+// usuário desktop. true = processo ficou de pé ou saiu com sucesso.
+func openBrowserAsUser(username, uid, home string, argv ...string) bool {
+	cmd := asDesktopUser(username, uid, home, argv...)
+	cmd.Stderr = os.Stderr
+	return runBrowserCmd(cmd)
 }

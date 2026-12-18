@@ -59,6 +59,10 @@ func startShell(apiBase string) bool {
 	}
 	cmd.Stdout = nil
 	cmd.Stderr = nil
+	logOut, _ := os.Create(filepath.Join(os.TempDir(), "stahc-shell-out.log"))
+	logErr, _ := os.Create(filepath.Join(os.TempDir(), "stahc-shell-err.log"))
+	cmd.Stdout = logOut
+	cmd.Stderr = logErr
 	if err := cmd.Start(); err != nil {
 		return false
 	}
