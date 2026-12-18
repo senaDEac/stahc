@@ -574,16 +574,20 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 	})
 
 	// /api/quit encerra o processo do nó (diálogo "Sair do stahc" do
-	// shell). Responde antes de sair para o POST completar; o shell
-	// detecta a API fora do ar e morre junto (~8s sem resposta).
+	// shell). Antes de sair, BroadcastOffline avisa todos os peers —
+	// cada um marca offline NA HORA (markOffline zera o timestamp de
+	// presença), sem esperar o sweep de ~45s. Responde antes de sair
+	// para o POST completar; o shell detecta a API fora do ar e morre
+	// junto (~8s sem resposta).
 	mux.HandleFunc("/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		srv.BroadcastOffline()
 		go func() {
-			time.Sleep(300 * time.Millisecond)
+			time.Sleep(800 * time.Millisecond)
 			os.Exit(0)
 		}()
 	})

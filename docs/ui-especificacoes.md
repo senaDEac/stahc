@@ -63,8 +63,13 @@ Separado do mínimo, `~/.config/stahc/shell.geom.json` guarda a
   `win.present()` — a janela vem ao topo/foco tanto se é nova quanto
   se já estava aberta atrás de outras.
 - **Fechar a janela de contatos** abre diálogo "Sair do stahc?"
-  (`delete-event` no `shell.py`): **Sair** → `POST /api/quit` encerra
-  o nó (offline p/ todos; o shell morre ~8s depois sem API); **Segundo
+  (`delete-event` no `shell.py`): **Sair** → fecha todos os outros
+  panes/janelas (inclusive cards de toast) via `/api/ui/closed`, troca
+  a página da janela de usuários por `deslogando.html` (spinner +
+  "Deslogando!" em verde) e chama `POST /api/quit` — o nó faz
+  `BroadcastOffline()` (PRESENCE `online=false` a todos os peers →
+  offline **imediato** nos contatos, sem esperar o sweep de ~45s) e
+  morre após ~800ms; o shell sai ~8s depois sem API. **Segundo
   plano** → janela fecha e não reabre, nó segue na malha (toasts e
   sons continuam; chats abrem pelo clique no toast); **Cancelar** →
   não fecha. Fechar qualquer outra janela só fecha o pane.

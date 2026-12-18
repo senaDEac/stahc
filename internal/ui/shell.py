@@ -24,6 +24,7 @@ api = sys.argv[1].rstrip("/")
 # funciona sem compositing de qualquer forma).
 NO_COMP = os.environ.get("WEBKIT_DISABLE_COMPOSITING_MODE") == "1"
 wins = {}   # id -> Gtk.Window
+webs = {}   # id -> WebKit2.WebView (para trocar a página no "Sair")
 order = 0   # cascata de posição
 
 # geometria persistente por janela (mesmo esquema do sfrega:
@@ -133,6 +134,7 @@ def restack_toasts():
 def on_destroy(pid):
     def _h(_w):
         wins.pop(pid, None)
+        webs.pop(pid, None)
         if pid in toast_stack:
             toast_stack.remove(pid)
         try:
@@ -228,6 +230,7 @@ def create(pid, pane):
         url = api + url
     if url:
         web.load_uri(url)
+    webs[pid] = web
     win.connect("destroy", on_destroy(pid))
     if pid == "contacts":
         win.connect("delete-event", on_delete_contacts)
@@ -285,6 +288,25 @@ def on_delete_contacts(win, _event):
     resp = dlg.run()
     dlg.destroy()
     if resp == Gtk.ResponseType.YES:
+        # "Deslogando!": fecha todos os outros panes/janelas (inclui
+        # os cards de toast) via API e troca a página da janela de
+        # usuários por um spinner — sem "Connection refused" quando
+        # o nó morre. O shell sai sozinho ~8s depois sem API.
+        try:
+            for pid in http("/api/ui/panes").get("panes", {}):
+                if pid != "contacts":
+                    try:
+                        http("/api/ui/closed", {"id": pid})
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        w = webs.get("contacts")
+        if w is not None:
+            try:
+                w.load_uri(api + "/deslogando.html")
+            except Exception:
+                pass
         try:
             http("/api/quit", {})
         except Exception:

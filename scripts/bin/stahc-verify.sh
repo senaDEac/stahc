@@ -244,6 +244,19 @@ grep -q 'on_delete_contacts' internal/ui/shell.py \
 grep -q '"/api/quit"' internal/ui/webui.go \
   && ok "/api/quit registrado em webui.go" \
   || bad "webui.go sem endpoint /api/quit"
+# offline imediato: quit deve fazer BroadcastOffline e o receptor
+# deve ter markOffline; a página "Deslogando!" deve existir
+grep -q 'BroadcastOffline' internal/mesh/server.go \
+  && grep -q 'markOffline' internal/mesh/server.go \
+  && grep -q 'BroadcastOffline' internal/ui/webui.go \
+  && ok "offline imediato no quit (BroadcastOffline + markOffline)" \
+  || bad "sem BroadcastOffline/markOffline — quit não avisa offline na hora"
+[ -f internal/ui/static/default/deslogando.html ] \
+  && ok "deslogando.html presente (tela 'Deslogando!')" \
+  || bad "deslogando.html ausente — tela de saída quebrada"
+grep -q 'deslogando.html' internal/ui/shell.py \
+  && ok "shell.py carrega deslogando.html no Sair" \
+  || bad "shell.py não referencia deslogando.html"
 # (sem teste vivo do /api/quit: um POST mataria o nó de propósito —
 # o comportamento foi validado manualmente via curl + observação do
 # offline no outro lado)

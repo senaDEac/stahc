@@ -394,11 +394,18 @@ func (s *Server) handleConn(c *protocol.Conn) {
 					s.setOnline(p.IpFixo, false)
 					continue
 				}
-				s.touch(p.IpFixo)
 				if p.Peer != nil {
 					s.addPeer(p.Peer)
 				}
-				s.setOnline(p.IpFixo, p.Online)
+				if p.Online {
+					s.touch(p.IpFixo)
+					s.setOnline(p.IpFixo, true)
+				} else {
+					// "estou saindo": offline imediato — zera o
+					// timestamp para Presence()/Online() já
+					// reportarem false sem esperar o sweep
+					s.markOffline(p.IpFixo)
+				}
 			}
 		case pb.MessageType_DIRECTORY_QUERY:
 			q := &pb.DirectoryQuery{}
@@ -659,6 +666,19 @@ func (s *Server) touch(ipFixo string) {
 	s.presence[ipFixo] = time.Now()
 	delete(s.offline, ipFixo)
 	s.mu.Unlock()
+}
+
+// markOffline aplica um PRESENCE online=false: zera o timestamp de
+// presença (Presence()/Online() voltam false imediatamente, sem
+// esperar o sweep de ~45s) e registra a transição p/ log/eviction.
+func (s *Server) markOffline(ipFixo string) {
+	if ipFixo == "" || ipFixo == s.myIP {
+		return
+	}
+	s.mu.Lock()
+	s.presence[ipFixo] = time.Time{}
+	s.mu.Unlock()
+	s.setOnline(ipFixo, false)
 }
 
 // setOnline aplica o flag online do Presence e loga transições.
@@ -1850,6 +1870,12 @@ func SendPresence(self *pb.PeerInfo, peerIP string, port int) error {
 // sendPresenceAddr envia PRESENCE para um endereço já resolvido
 // (usado pelo fallback de peerAddrs).
 func sendPresenceAddr(self *pb.PeerInfo, addr string) error {
+	return sendPresenceOnline(self, addr, true)
+}
+
+// sendPresenceOnline envia PRESENCE com o flag online arbitrário —
+// false = "estou saindo" (offline imediato no receptor).
+func sendPresenceOnline(self *pb.PeerInfo, addr string, online bool) error {
 	ipFixo := ""
 	if self != nil {
 		ipFixo = self.IpFixo
@@ -1862,13 +1888,32 @@ func sendPresenceAddr(self *pb.PeerInfo, addr string) error {
 	env, err := protocol.NewEnvelope(pb.MessageType_PRESENCE, 1, &pb.Presence{
 		IpFixo: ipFixo,
 		Peer:   self,
-		Online: true,
+		Online: online,
 		Ts:     time.Now().UnixMilli(),
 	}, "")
 	if err != nil {
 		return err
 	}
 	return c.Send(env)
+}
+
+// BroadcastOffline avisa todos os peers que estamos saindo — cada
+// receptor marca offline na hora (markOffline), sem esperar o sweep
+// de ~45s do heartbeat. Chamado por /api/quit antes do os.Exit.
+func (s *Server) BroadcastOffline() {
+	for _, p := range s.Peers() {
+		if p.IpFixo == "" || p.IpFixo == s.myIP {
+			continue
+		}
+		ip := p.IpFixo
+		go func() {
+			for _, a := range s.peerAddrs(ip) {
+				if err := sendPresenceOnline(s.self, a, false); err == nil {
+					break
+				}
+			}
+		}()
+	}
 }
 
 // --- HONEYPOT_FEED (docs/protocolo.md §4.2) ---
