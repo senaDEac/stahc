@@ -120,3 +120,18 @@ os próprios nós para limpar o bucket (impacto limitado: só atrasa).
 
 **Gatilho**: abuso real observado em produção. Solução: persistir
 contadores no `group_acl.json`-like state ou no disco cifrado.
+
+## 11. Overlay WG sem tráfego de dados (só handshake)
+
+**Estado**: o túnel WireGuard entre os nós completa handshake UDP
+(visto via tcpdump: initiation/response/keepalive em 51820↔51824 via
+tailscale), mas **nenhum pacote IP atravessa o TUN** — RX=0 nos dois
+lados. Presença/chat hoje funcionam pelo fallback tailscale
+(`dialPeer`/`peerAddrs` + listeners extras), então o impacto visível é
+nulo entre vine↔uno.
+
+**Gatilho**: precisar do overlay WG de verdade — ex.: peer sem
+Tailscale, ip_fixo fd00:57ac::* voltando a ser roteado, ou >2 máquinas
+sem tailnet. Investigar allowed_ips/rotação de sessão do wireguard-go
+(e por que o inner src fd7a:* não volta pelo stahc* quando a rota
+prefere tailscale0).
