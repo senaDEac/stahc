@@ -54,7 +54,7 @@ grep -q '10px' docs/ui-especificacoes.md \
 
 # ---------- 3. Binários mais novos que o fonte ----------
 hdr "build"
-for b in bin/stahc-vine bin/stahc-uno; do
+for b in bin/stahc-vine bin/stahc; do
   [ -f "$b" ] || { bad "$b não existe"; continue; }
   stale=$( { find cmd internal -name '*.go'; echo internal/ui/shell.py; } \
     2>/dev/null | while read -r f; do [ "$f" -nt "$b" ] && echo "$f"; done | tr '\n' ' ')
@@ -79,30 +79,28 @@ nsh=$(pgrep -u sena -fc 'python3 /tmp/stahc-shell.*38306' || true)
   || bad "shells GTK na 38306: $nsh (esperado 1 — duplicados competem pelas panes)"
 
 # ---------- 5. Uno: nó -ui, web, shell único (via ssh) ----------
+UNO_UI_PORT=$(ssh -o ConnectTimeout=5 -o BatchMode=yes unoserver "pid=\$(pgrep -f '/tmp/[s]tahc seed' | head -1); port=\$(grep -oE 'http://127\.0\.0\.1:[0-9]+' /tmp/stahc-uno-run.log 2>/dev/null | tail -1 | grep -oE '[0-9]+$' || true); if [ -z \"\$port\" ] && [ -n \"\$pid\" ]; then   port=\$(ss -tlnp 2>/dev/null | awk -v p=\"pid=\$pid,\" '\$0 ~ p {match(\$4, /:([0-9]+)$/, m); print m[1]; exit}'); fi; echo \"\$port\"" 2>/dev/null || true)
+UNO_UI_PORT=${UNO_UI_PORT:-38305}
 hdr "unoserver (stahc0 seed)"
-uno=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver '
-  pgrep -af "bin/[s]tahc-uno seed" | head -1
-  curl -sf -m 3 http://127.0.0.1:38305/api/state >/dev/null && echo WEB-OK || echo WEB-FAIL
-  echo "shells:$(pgrep -u sena -fc "python3 /tmp/[s]tahc-shell.*38305" || true)"
-' 2>/dev/null)
+uno=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver "pgrep -af '/tmp/[s]tahc seed' | head -1; curl -sf -m 3 'http://127.0.0.1:${UNO_UI_PORT}/api/state' >/dev/null && echo WEB-OK || echo WEB-FAIL; echo \"shells:\$(pgrep -u sena -fc 'python3 /tmp/[s]tahc-shell.*${UNO_UI_PORT}' || true)\"" 2>/dev/null)
 if [ -z "$uno" ]; then
   bad "ssh unoserver falhou ou sem resposta"
 else
-  echo "$uno" | grep -q 'stahc-uno seed' && echo "$uno" | grep -q -- '-ui' \
-    && ok "stahc-uno seed rodando com -ui" || bad "nó uno ausente ou sem -ui"
+  echo "$uno" | grep -q '/tmp/stahc seed' && echo "$uno" | grep -q -- '-ui' \
+    && ok "/tmp/stahc seed rodando com -ui" || bad "nó uno ausente ou sem -ui"
   echo "$uno" | grep -q 'WEB-OK' \
-    && ok "web UI responde em 127.0.0.1:38305" \
-    || bad "web UI 38305 sem resposta"
+    && ok "web UI responde em 127.0.0.1:${UNO_UI_PORT}" \
+    || bad "web UI ${UNO_UI_PORT} sem resposta"
   nsh=$(echo "$uno" | grep -o 'shells:[0-9]*' | cut -d: -f2)
-  [ "$nsh" = "1" ] && ok "1 shell GTK ativo (38305)" \
-    || bad "shells GTK na 38305: ${nsh:-?} (esperado 1)"
+  [ "$nsh" = "1" ] && ok "1 shell GTK ativo (${UNO_UI_PORT})" \
+    || bad "shells GTK na ${UNO_UI_PORT}: ${nsh:-?} (esperado 1)"
 fi
 
 # script de launch no uno roda de /mnt/usuarios/... (cópia local,
 # não o repo via SSHFS) — drift já causou seed sem -endpoint (WG morto)
-local_sum=$(md5sum scripts/bin/uno-launch-stahc.sh | cut -d' ' -f1)
+local_sum=$(md5sum 00-scripts/launch-stahc-uno.sh | cut -d' ' -f1)
 remote_sum=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
-  'md5sum /mnt/usuarios/Dados/projetos/scripts/bin/uno-launch-stahc.sh 2>/dev/null | cut -d" " -f1' 2>/dev/null)
+  'md5sum /home/Dados/projetos/stahc/00-scripts/launch-stahc-uno.sh 2>/dev/null | cut -d" " -f1' 2>/dev/null)
 [ -n "$remote_sum" ] && [ "$local_sum" = "$remote_sum" ] \
   && ok "uno-launch-stahc.sh sincronizado com /mnt" \
   || bad "uno-launch-stahc.sh diverge da cópia /mnt (local=$local_sum remoto=${remote_sum:-?}) — o launch usa a cópia local!"
@@ -194,7 +192,7 @@ hdr "presença bidirecional"
 # baixa os dois states e compara aqui
 vstate=$(curl -sf -m 4 http://127.0.0.1:38306/api/state 2>/dev/null)
 ustate=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
-  'curl -sf -m 4 http://127.0.0.1:38305/api/state' 2>/dev/null)
+  "curl -sf -m 4 http://127.0.0.1:${UNO_UI_PORT}/api/state" 2>/dev/null)
 if [ -z "$vstate" ] || [ -z "$ustate" ]; then
   bad "não foi possível ler /api/state dos dois lados"
 else
