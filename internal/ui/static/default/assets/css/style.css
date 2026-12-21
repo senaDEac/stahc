@@ -359,6 +359,13 @@ body {
   line-height: 1.15;
   letter-spacing: -0.2px;
   margin: 0;
+  outline: none;
+}
+
+.user-name:focus {
+  border: 2px solid #dc3545;
+  padding: 2px 4px;
+  border-radius: 4px;
 }
 
 .user-psm {

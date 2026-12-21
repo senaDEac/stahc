@@ -1,6 +1,6 @@
 const $ = (s) => document.querySelector(s);
 
-const state = { me: null, contacts: [], groups: [], panes: {} };
+const state = { me: null, myName: '', contacts: [], groups: [], panes: {} };
 const collapsed = new Set();
 
 const esc = (s) =>
@@ -156,9 +156,10 @@ async function loadState() {
   try {
     const st = await api('/api/state');
     state.me = st.my_ip;
+    state.myName = st.my_name || '';
     state.contacts = st.contacts || [];
     state.groups = st.groups || [];
-    $('#me-name').textContent = shortIP(state.me);
+    $('#me-name').textContent = state.myName || shortIP(state.me);
     renderList();
   } catch (e) { console.error('state', e); }
 }
@@ -427,3 +428,18 @@ loadState();
 loadPanes();
 setInterval(loadState, 5000);
 setInterval(loadPanes, 4000);
+
+function bindMeNameEdit(){
+  const el=$("#me-name");
+  if(!el)return;
+  el.style.cursor="pointer";
+  el.onclick=async()=>{
+    const current=state.myName||shortIP(state.me)||"";
+    const next=prompt("Seu nome de usuário na malha:",current);
+    if(next===null)return;
+    const name=next.trim();
+    await post("/api/profile",{name});
+    await loadState();
+  };
+}
+bindMeNameEdit();
