@@ -124,8 +124,19 @@ async function loadState() {
     if (!IS_GROUP) {
       const c = state.contacts.find((c) => c.ip === TARGET);
       state.title = c && c.name ? c.name : shortIP(TARGET);
-      $('#avatar-contact').src = (c && c.online) ?
-        ICONS + 'avatar-online.svg' : ICONS + 'avatar-offline.svg';
+      const av = $('#avatar-contact');
+      if (c && c.avatar) {
+        // foto propagada pelo peer (PeerInfo.avatar)
+        av.onerror = () => {
+          av.onerror = null;
+          av.src = (c.online ? ICONS + 'avatar-online.svg' : ICONS + 'avatar-offline.svg');
+        };
+        av.src = '/api/peer-avatar?ip=' + encodeURIComponent(TARGET);
+      } else {
+        av.onerror = null;
+        av.src = (c && c.online) ?
+          ICONS + 'avatar-online.svg' : ICONS + 'avatar-offline.svg';
+      }
     } else {
       state.title = TARGET;
       $('#avatar-contact').src = ICONS + 'avatar-group.svg';

@@ -412,6 +412,7 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 			srv.SetGroups(gl)
 		}
 		srv.LoadProfile()
+		srv.LoadAvatar()
 	}
 	applyUpdateEnv(srv)
 	serveMeshTailscale(srv, port)
@@ -580,6 +581,7 @@ func cmdSeed(args []string) error {
 			fmt.Fprintf(os.Stderr, "seed: public key WG: %v\n", err)
 		}
 		srv.LoadProfile() // depois de SetSelf — self precisa existir
+		srv.LoadAvatar()
 		if id, err := crypto.LoadOrCreate(); err == nil {
 			srv.SetSigner(id)
 		}

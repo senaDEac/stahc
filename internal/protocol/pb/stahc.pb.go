@@ -506,6 +506,7 @@ type PeerInfo struct {
 	Alias         string                 `protobuf:"bytes,5,opt,name=alias,proto3" json:"alias,omitempty"`                       // apelido de exibição do membro (editável, propagado via heartbeat)
 	Psm           string                 `protobuf:"bytes,6,opt,name=psm,proto3" json:"psm,omitempty"`                           // recado pessoal do membro (editável, propagado via heartbeat)
 	Status        string                 `protobuf:"bytes,7,opt,name=status,proto3" json:"status,omitempty"`                     // status de presença do membro (Disponível/Ocupado/Ausente/Invisível)
+	Avatar        []byte                 `protobuf:"bytes,8,opt,name=avatar,proto3" json:"avatar,omitempty"`                     // miniatura da foto de perfil (JPEG ~96px, propagada via heartbeat)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -587,6 +588,13 @@ func (x *PeerInfo) GetStatus() string {
 		return x.Status
 	}
 	return ""
+}
+
+func (x *PeerInfo) GetAvatar() []byte {
+	if x != nil {
+		return x.Avatar
+	}
+	return nil
 }
 
 // Resposta de resgate bem-sucedida.
@@ -1812,7 +1820,7 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\aconvite\x18\x05 \x01(\tR\aconvite\x12\x1b\n" +
 	"\twg_pubkey\x18\x06 \x01(\tR\bwgPubkey\x12\x1f\n" +
 	"\vwg_endpoint\x18\a \x01(\tR\n" +
-	"wgEndpoint\"\xb9\x01\n" +
+	"wgEndpoint\"\xd1\x01\n" +
 	"\bPeerInfo\x12\x1b\n" +
 	"\twg_pubkey\x18\x01 \x01(\tR\bwgPubkey\x12\x1a\n" +
 	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x17\n" +
@@ -1820,7 +1828,8 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\tid_pubkey\x18\x04 \x01(\tR\bidPubkey\x12\x14\n" +
 	"\x05alias\x18\x05 \x01(\tR\x05alias\x12\x10\n" +
 	"\x03psm\x18\x06 \x01(\tR\x03psm\x12\x16\n" +
-	"\x06status\x18\a \x01(\tR\x06status\"\xa2\x01\n" +
+	"\x06status\x18\a \x01(\tR\x06status\x12\x16\n" +
+	"\x06avatar\x18\b \x01(\fR\x06avatar\"\xa2\x01\n" +
 	"\x0eRedeemResponse\x12\x17\n" +
 	"\aip_fixo\x18\x01 \x01(\tR\x06ipFixo\x12)\n" +
 	"\x10config_wireguard\x18\x02 \x01(\fR\x0fconfigWireguard\x12%\n" +

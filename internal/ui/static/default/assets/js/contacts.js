@@ -52,8 +52,12 @@ function contactRowHTML(c) {
   const tag = c.online ? '' : '<span class="contact-status-tag"> (Offline)</span>';
   const psm = c.psm ? `<span class="contact-psm"> ${esc(c.psm)}</span>` : '';
   const search = `${c.name} ${c.psm || ''} ${c.status || ''} ${c.ip}`.toLowerCase();
+  // foto propagada pelo peer substitui o boneco de status
+  const av = c.avatar
+    ? `<div class="contact-icon-wrap"><img src="/api/peer-avatar?ip=${encodeURIComponent(c.ip)}" onerror="this.onerror=null;this.src='${ICONS}${icon}.svg'" width="18" height="18" alt=""></div>`
+    : avatar(icon);
   return `<div class="contact-row" data-with="${esc(c.ip)}" data-search="${esc(search)}">
-    ${avatar(icon)}
+    ${av}
     <div class="contact-text">
       <span class="contact-name">${esc(c.name)}</span>${psm}${tag}
       <span class="contact-msg"> ${esc(shortIP(c.ip))}</span>
@@ -319,7 +323,7 @@ function saveAvatarFrame(zoom, fx, fy) {
     body: JSON.stringify(v),
   }).catch(() => {});
 }
-function openAvatarEditor(file, onSave, saved) {
+function openAvatarEditor(file, onSave, saved) { // onSave(pngBlob, thumbBlob)
   const V = 200;          // viewport do editor
   const OUT = 256;        // resolução final enviada ao servidor
   const img = new Image();
@@ -413,7 +417,14 @@ function openAvatarEditor(file, onSave, saved) {
       const f = OUT / V;
       const { w, h } = dims();
       out.getContext('2d').drawImage(img, ox * f, oy * f, w * f, h * f);
-      out.toBlob((blob) => { close(); if (blob) onSave(blob); }, 'image/png');
+      // miniatura 96px p/ propagar no heartbeat (PeerInfo.avatar)
+      const th = document.createElement('canvas');
+      th.width = th.height = 96;
+      const tf = 96 / V;
+      th.getContext('2d').drawImage(img, ox * tf, oy * tf, w * tf, h * tf);
+      out.toBlob((blob) => {
+        th.toBlob((t) => { close(); if (blob) onSave(blob, t); }, 'image/jpeg', 0.7);
+      }, 'image/png');
     };
 
     const btns = document.createElement('div');
@@ -449,11 +460,15 @@ function openAvatarEditor(file, onSave, saved) {
   img.style.cursor = 'pointer';
   const launchEditor = async (file) => {
     const frame = await loadAvatarFrame();
-    openAvatarEditor(file, async (blob) => {
+    openAvatarEditor(file, async (blob, thumb) => {
       try {
         const res = await fetch('/api/avatar', { method: 'POST', body: blob });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         img.src = '/api/avatar?v=' + Date.now();
+        if (thumb) {
+          // propaga a miniatura pela malha (PeerInfo.avatar)
+          fetch('/api/avatar-thumb', { method: 'POST', body: thumb }).catch(() => {});
+        }
       } catch (e) {
         alert('falha ao enviar foto: ' + e.message);
       }

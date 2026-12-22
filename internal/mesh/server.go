@@ -577,6 +577,11 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 		}
 		old.Psm = p.Psm
 		old.Status = p.Status
+		// Avatar (miniatura JPEG) viaja no heartbeat — atualiza
+		// quando o peer reporta um novo.
+		if len(p.Avatar) > 0 {
+			old.Avatar = p.Avatar
+		}
 		s.mu.Unlock()
 		// Endpoint aprendido tardiamente (ex.: seed que antes não
 		// reportava): sem AddPeer a rota existe mas o túnel WG nunca
@@ -692,6 +697,70 @@ func (s *Server) SetProfile(alias, psm, status string) error {
 	}
 	s.mu.Unlock()
 	go s.sendPresenceAll()
+	return nil
+}
+
+// --- avatar do membro (avatar-thumb.jpg no storeDir) ---
+// A miniatura (~96px JPEG) viaja no campo PeerInfo.avatar do
+// PRESENCE/PEER_EXCHANGE — peers guardam o blob no próprio PeerInfo.
+
+const avatarThumbName = "avatar-thumb.jpg"
+
+// LoadAvatar carrega avatar-thumb.jpg para self.Avatar. Chamar
+// depois de SetStoreDir + SetSelf.
+func (s *Server) LoadAvatar() {
+	p := s.avatarPath()
+	if p == "" {
+		return
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil || len(raw) == 0 || len(raw) > 256<<10 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.self != nil {
+		s.self.Avatar = raw
+	}
+}
+
+func (s *Server) avatarPath() string {
+	if s.storeDir == "" {
+		return ""
+	}
+	return filepath.Join(s.storeDir, avatarThumbName)
+}
+
+// SetAvatar define a miniatura propagada: grava no storeDir, atualiza
+// self e dispara PRESENCE para propagar na hora.
+func (s *Server) SetAvatar(b []byte) error {
+	if len(b) == 0 || len(b) > 256<<10 {
+		return fmt.Errorf("avatar inválido (vazio ou >256KB)")
+	}
+	p := s.avatarPath()
+	if p == "" {
+		return fmt.Errorf("storeDir não configurado")
+	}
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if s.self != nil {
+		s.self.Avatar = b
+	}
+	s.mu.Unlock()
+	go s.sendPresenceAll()
+	return nil
+}
+
+// PeerAvatar devolve a miniatura de perfil de um peer pelo ip_fixo
+// (nil se ele não propagou foto).
+func (s *Server) PeerAvatar(ip string) []byte {
+	for _, p := range s.Peers() {
+		if p.IpFixo == ip && len(p.Avatar) > 0 {
+			return p.Avatar
+		}
+	}
 	return nil
 }
 

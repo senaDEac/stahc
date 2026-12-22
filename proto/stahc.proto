@@ -73,6 +73,7 @@ message PeerInfo {
   string alias = 5;             // apelido de exibição do membro (editável, propagado via heartbeat)
   string psm = 6;               // recado pessoal do membro (editável, propagado via heartbeat)
   string status = 7;            // status de presença do membro (Disponível/Ocupado/Ausente/Invisível)
+  bytes avatar = 8;             // miniatura da foto de perfil (JPEG ~96px, propagada via heartbeat)
 }
 
 // Resposta de resgate bem-sucedida.

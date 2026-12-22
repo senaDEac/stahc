@@ -170,6 +170,8 @@ type contactJSON struct {
 	Psm    string `json:"psm,omitempty"`
 	Status string `json:"status,omitempty"`
 	Online bool   `json:"online"`
+	// Avatar = o peer propagou miniatura de foto (PeerInfo.avatar).
+	Avatar bool `json:"avatar"`
 	// Present é a presença crua do heartbeat (antes do filtro de
 	// Invisível) — verify/diagnóstico usam para distinguir
 	// "invisível mas alcançável" de "realmente offline".
@@ -392,14 +394,16 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			ip := contactIP(e)
 			name := contactName(e)
 			var psm, status string
-			// alias/psm/status propagados via heartbeat têm precedência
-			// sobre o alias local do contacts.json.
+			var avatar bool
+			// alias/psm/status/avatar propagados via heartbeat têm
+			// precedência sobre o alias local do contacts.json.
 			if p := peerByIP[ip]; p != nil {
 				if p.Alias != "" {
 					name = p.Alias
 				}
 				psm = p.Psm
 				status = p.Status
+				avatar = len(p.Avatar) > 0
 			}
 			if name == "" {
 				name = displayIP(ip)
@@ -408,7 +412,7 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			// Invisível = offline para os demais: presença real
 			// continua true no mesh, mas a UI reporta offline.
 			online := present && status != "Invisível"
-			contacts = append(contacts, contactJSON{IP: ip, Name: name, Psm: psm, Status: status, Online: online, Present: present})
+			contacts = append(contacts, contactJSON{IP: ip, Name: name, Psm: psm, Status: status, Online: online, Present: present, Avatar: avatar})
 		}
 		sort.Slice(contacts, func(i, j int) bool {
 			return strings.ToLower(contacts[i].Name) < strings.ToLower(contacts[j].Name)
@@ -517,6 +521,48 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
+	})
+
+	// POST /api/avatar-thumb — miniatura JPEG (~96px) gerada no
+	// editor: gravada como avatar-thumb.jpg e propagada no campo
+	// PeerInfo.avatar do heartbeat.
+	mux.HandleFunc("/api/avatar-thumb", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+		raw, err := io.ReadAll(r.Body)
+		if err != nil || len(raw) == 0 {
+			badRequest(w, "imagem vazia ou >256KB")
+			return
+		}
+		if ct := http.DetectContentType(raw); ct != "image/jpeg" && ct != "image/png" {
+			badRequest(w, "tipo não suportado: "+ct)
+			return
+		}
+		if err := srv.SetAvatar(raw); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"erro": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+	})
+
+	// GET /api/peer-avatar?ip=<ip_fixo> — serve a miniatura de foto
+	// que o peer propagou via PeerInfo.avatar (404 se não houver).
+	mux.HandleFunc("/api/peer-avatar", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		b := srv.PeerAvatar(r.URL.Query().Get("ip"))
+		if len(b) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", http.DetectContentType(b))
+		w.Header().Set("Cache-Control", "private, max-age=300")
+		_, _ = w.Write(b)
 	})
 
 	// POST /api/pick-avatar — abre diálogo nativo (zenity/kdialog) para
