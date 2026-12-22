@@ -405,6 +405,19 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 				status = p.Status
 				avatar = len(p.Avatar) > 0
 			}
+			// peer fora do ar / ainda não trocou PEER_EXCHANGE:
+			// perfil persistido da última conexão (peer-profiles.json)
+			if pa, pp, pst := srv.PeerProfile(ip); pa != "" || pp != "" || pst != "" {
+				if name == contactName(e) && pa != "" {
+					name = pa
+				}
+				if psm == "" {
+					psm = pp
+				}
+				if status == "" {
+					status = pst
+				}
+			}
 			if name == "" {
 				name = displayIP(ip)
 			}

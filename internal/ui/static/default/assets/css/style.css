@@ -698,13 +698,19 @@ body {
   min-width: 0;
 }
 
-/* nomes de usuário não quebram linha — comentário fica na mesma
-   linha (grupos mantêm a sublinha "conversa em grupo" embaixo) */
+/* nomes de usuário não quebram linha — o NOME nunca encolhe
+   (flex:none); só o comentário corta com reticências no final.
+   Grupos mantêm a sublinha "conversa em grupo" embaixo. */
 .contact-row:not(.group-row) .contact-text {
   flex-wrap: nowrap;
 }
-.contact-row:not(.group-row) .contact-name,
+.contact-row:not(.group-row) .contact-name {
+  flex: none;
+  white-space: nowrap;
+}
 .contact-row:not(.group-row) .contact-psm {
+  flex: 0 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

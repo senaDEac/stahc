@@ -63,6 +63,9 @@ type Server struct {
 	aclLoaded       bool
 	outboxLoaded    bool // outbox.json já carregado (após signer+dir)
 
+	peerProfiles   map[string]peerProfile // último alias/psm/status por ip (peer-profiles.json)
+	profilesLoaded bool
+
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 }
 
@@ -586,6 +589,7 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 			old.Avatar = p.Avatar
 		}
 		s.mu.Unlock()
+		s.rememberPeerProfile(p.IpFixo, old.Alias, old.Psm, old.Status)
 		// Endpoint aprendido tardiamente (ex.: seed que antes não
 		// reportava): sem AddPeer a rota existe mas o túnel WG nunca
 		// é configurado — ip_fixo vira buraco negro.
@@ -604,6 +608,7 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 	}
 	s.peers[p.IpFixo] = p
 	s.mu.Unlock()
+	s.rememberPeerProfile(p.IpFixo, p.Alias, p.Psm, p.Status)
 
 	cidr := p.IpFixo + "/128"
 	if p.Endpoint != "" {
@@ -704,6 +709,85 @@ func (s *Server) SetProfile(alias, psm, status string) error {
 	s.mu.Unlock()
 	go s.sendPresenceAll()
 	return nil
+}
+
+// --- perfis de peers persistidos (peer-profiles.json) ---
+// O último alias/psm/status reportado por cada peer fica gravado —
+// se o peer cair (ou ainda não fez PEER_EXCHANGE neste boot), a UI
+// mostra o perfil da última conexão em vez do ip_fixo cru.
+
+type peerProfile struct {
+	Alias  string `json:"alias,omitempty"`
+	Psm    string `json:"psm,omitempty"`
+	Status string `json:"status,omitempty"`
+}
+
+func (s *Server) peerProfilesPath() string {
+	if s.storeDir == "" {
+		return ""
+	}
+	return filepath.Join(s.storeDir, "peer-profiles.json")
+}
+
+func (s *Server) loadPeerProfiles() {
+	if s.profilesLoaded {
+		return
+	}
+	s.profilesLoaded = true
+	p := s.peerProfilesPath()
+	if p == "" {
+		return
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	var m map[string]peerProfile
+	if json.Unmarshal(raw, &m) == nil {
+		s.peerProfiles = m
+	}
+}
+
+// PeerProfile devolve o último perfil conhecido do ip (da última
+// conexão), para fallback quando o PeerInfo ao vivo não existe.
+func (s *Server) PeerProfile(ip string) (alias, psm, status string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadPeerProfiles()
+	if pr, ok := s.peerProfiles[ip]; ok {
+		return pr.Alias, pr.Psm, pr.Status
+	}
+	return "", "", ""
+}
+
+// rememberPeerProfile grava o perfil reportado quando algum campo
+// mudou — chamadas frequentes do heartbeat não regravam à toa.
+func (s *Server) rememberPeerProfile(ip, alias, psm, status string) {
+	p := s.peerProfilesPath()
+	if p == "" {
+		return
+	}
+	s.mu.Lock()
+	s.loadPeerProfiles()
+	if s.peerProfiles == nil {
+		s.peerProfiles = map[string]peerProfile{}
+	}
+	old := s.peerProfiles[ip]
+	if old.Alias == alias && old.Psm == psm && old.Status == status {
+		s.mu.Unlock()
+		return
+	}
+	s.peerProfiles[ip] = peerProfile{Alias: alias, Psm: psm, Status: status}
+	m := make(map[string]peerProfile, len(s.peerProfiles))
+	for k, v := range s.peerProfiles {
+		m[k] = v
+	}
+	s.mu.Unlock()
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(p, raw, 0o600)
 }
 
 // --- avatar do membro (avatar-thumb.jpg no storeDir) ---
