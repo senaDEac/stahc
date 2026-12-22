@@ -596,13 +596,21 @@ function openImagePicker(onFile) {
   navigate('');
 }
 
-/* ===== recados (local) ===== */
+/* ===== recados (local, persistido no servidor) ===== */
 (function initRecados() {
   const box = $('#recados');
-  try { box.value = localStorage.getItem('stahc-recado') || ''; } catch (e) {}
-  box.addEventListener('input', () => {
-    try { localStorage.setItem('stahc-recado', box.value); } catch (e) {}
-  });
+  let timer = null;
+  const save = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      fetch('/api/recado', { method: 'POST', body: box.value }).catch(() => {});
+    }, 400);
+  };
+  fetch('/api/recado')
+    .then((r) => (r.ok ? r.text() : ''))
+    .then((t) => { box.value = t; })
+    .catch(() => {});
+  box.addEventListener('input', save);
 })();
 
 /* ===== colapso da barra Amigos ===== */

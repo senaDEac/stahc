@@ -716,6 +716,46 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		_, _ = w.Write(raw)
 	})
 
+	// GET/POST /api/recado — texto do campo "Recados" da janela de
+	// contatos, persistido no storeDir (localStorage do webview é
+	// volátil). Não propaga pela malha — é nota local do membro.
+	mux.HandleFunc("/api/recado", func(w http.ResponseWriter, r *http.Request) {
+		dir := srv.StoreDir()
+		p := ""
+		if dir != "" {
+			p = filepath.Join(dir, "recado.txt")
+		}
+		switch r.Method {
+		case http.MethodGet:
+			if p != "" {
+				if raw, err := os.ReadFile(p); err == nil {
+					w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+					_, _ = w.Write(raw)
+					return
+				}
+			}
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		case http.MethodPost:
+			if p == "" {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"erro": "storeDir não configurado"})
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+			raw, err := io.ReadAll(r.Body)
+			if err != nil {
+				badRequest(w, "body inválido")
+				return
+			}
+			if err := os.WriteFile(p, raw, 0o600); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"erro": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	})
+
 	// GET/POST /api/avatar-frame — último enquadramento da foto de
 	// perfil ({zoom, fx, fy}), persistido no storeDir. localStorage do
 	// webview é volátil; aqui sobrevive a restart.
