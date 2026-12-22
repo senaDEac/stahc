@@ -298,6 +298,10 @@ bindInlineEdit($('#me-name'), 'name');
 bindInlineEdit($('#me-psm-text'), 'psm', 'online na malha stahc');
 
 /* ===== foto de perfil (clique → escolher → zoom/arraste → salvar) ===== */
+const AVATAR_FRAME_KEY = 'stahc-avatar-frame';
+function loadAvatarFrame() {
+  try { return JSON.parse(localStorage.getItem(AVATAR_FRAME_KEY) || 'null'); } catch (e) { return null; }
+}
 function openAvatarEditor(file, onSave) {
   const V = 200;          // viewport do editor
   const OUT = 256;        // resolução final enviada ao servidor
@@ -308,13 +312,27 @@ function openAvatarEditor(file, onSave) {
     const base = Math.max(V / img.width, V / img.height);
     let zoom = 1, ox = 0, oy = 0;
     const dims = () => ({ w: img.width * base * zoom, h: img.height * base * zoom });
+    const centerFrac = () => {
+      const { w, h } = dims();
+      return { fx: (V / 2 - ox) / w, fy: (V / 2 - oy) / h };
+    };
     const clamp = () => {
       const { w, h } = dims();
       ox = Math.min(0, Math.max(V - w, ox));
       oy = Math.min(0, Math.max(V - h, oy));
     };
-    const { w: w0, h: h0 } = dims();
-    ox = (V - w0) / 2; oy = (V - h0) / 2;
+    // restaura o último enquadramento salvo (zoom + centro normalizado)
+    const saved = loadAvatarFrame();
+    if (saved && saved.zoom >= 1 && saved.zoom <= 4) {
+      zoom = saved.zoom;
+      const { w, h } = dims();
+      ox = V / 2 - (saved.fx || 0.5) * w;
+      oy = V / 2 - (saved.fy || 0.5) * h;
+      clamp();
+    } else {
+      const { w: w0, h: h0 } = dims();
+      ox = (V - w0) / 2; oy = (V - h0) / 2;
+    }
 
     // --- UI ---
     const ov = document.createElement('div');
@@ -324,13 +342,32 @@ function openAvatarEditor(file, onSave) {
     const cv = document.createElement('canvas');
     cv.width = cv.height = V;
     cv.style.cssText = 'display:block;border:1px solid #bbb;border-radius:4px;cursor:grab;background:#eee;touch-action:none';
-    const row = document.createElement('div');
-    row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:10px';
-    const zoomLbl = document.createElement('span');
-    zoomLbl.textContent = 'Zoom';
-    const slider = document.createElement('input');
-    slider.type = 'range'; slider.min = '1'; slider.max = '4'; slider.step = '0.05'; slider.value = '1';
-    slider.style.flex = '1';
+    // barra de ferramentas em ícones: zoom −, zoom +, recentralizar
+    const tools = document.createElement('div');
+    tools.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:10px';
+    const mkTool = (icon, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.title = title;
+      b.style.cssText = 'width:28px;height:28px;padding:4px;border:1px solid #8e8f8f;border-radius:4px;background:#f4f4f4;cursor:pointer;display:flex;align-items:center;justify-content:center';
+      b.innerHTML = `<img src="${ICONS}${icon}.svg" width="18" height="18" alt="${title}">`;
+      b.onclick = fn; return b;
+    };
+    const stepZoom = (d) => {
+      const { fx, fy } = centerFrac();
+      zoom = Math.min(4, Math.max(1, zoom + d));
+      const { w, h } = dims();
+      ox = V / 2 - fx * w; oy = V / 2 - fy * h;
+      clamp(); draw();
+    };
+    const resetFrame = () => {
+      zoom = 1;
+      const { w, h } = dims();
+      ox = (V - w) / 2; oy = (V - h) / 2;
+      draw();
+    };
+    tools.appendChild(mkTool('zoom-out', 'Diminuir zoom', () => stepZoom(-0.25)));
+    tools.appendChild(mkTool('zoom-in', 'Aumentar zoom', () => stepZoom(0.25)));
+    tools.appendChild(mkTool('reset-frame', 'Recentralizar', resetFrame));
 
     const ctx = cv.getContext('2d');
     const draw = () => {
@@ -340,6 +377,8 @@ function openAvatarEditor(file, onSave) {
     };
     const close = () => ov.remove();
     const save = () => {
+      // persiste o enquadramento para a próxima foto/edição
+      try { localStorage.setItem(AVATAR_FRAME_KEY, JSON.stringify({ zoom, ...centerFrac() })); } catch (e) {}
       const out = document.createElement('canvas');
       out.width = out.height = OUT;
       const f = OUT / V;
@@ -356,20 +395,10 @@ function openAvatarEditor(file, onSave) {
       b.style.cssText = 'padding:4px 14px;cursor:pointer';
       b.onclick = fn; return b;
     };
-    box.appendChild(cv); box.appendChild(row); btns.appendChild(mkBtn('Cancelar', close));
+    box.appendChild(cv); box.appendChild(tools); btns.appendChild(mkBtn('Cancelar', close));
     btns.appendChild(mkBtn('Salvar', save)); box.appendChild(btns);
-    row.appendChild(zoomLbl); row.appendChild(slider);
     ov.appendChild(box); document.body.appendChild(ov);
 
-    slider.oninput = () => {
-      const nz = parseFloat(slider.value);
-      // mantém o centro da imagem parado ao zoomar
-      const cx = (V / 2 - ox) / dims().w, cy = (V / 2 - oy) / dims().h;
-      zoom = nz;
-      const { w, h } = dims();
-      ox = V / 2 - cx * w; oy = V / 2 - cy * h;
-      clamp(); draw();
-    };
     let drag = null;
     cv.onpointerdown = (e) => { drag = { x: e.clientX - ox, y: e.clientY - oy }; cv.setPointerCapture(e.pointerId); };
     cv.onpointermove = (e) => { if (!drag) return; ox = e.clientX - drag.x; oy = e.clientY - drag.y; clamp(); draw(); };
