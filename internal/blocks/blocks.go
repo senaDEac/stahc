@@ -78,11 +78,32 @@ func (l *List) All() []string {
 	return out
 }
 
-// Add bloqueia um ip e persiste.
+// Add registra uma entrada ("ip" ou "alias|ip") e persiste.
+// Dedupe por ip_fixo: uma entrada "alias|ip" e um "ip" puro do mesmo
+// peer NÃO podem coexistir (viravam linhas repetidas na UI). Entrada
+// nova com alias substitui a antiga; ip puro não rebaixa uma entrada
+// que já tem alias.
 func (l *List) Add(ip string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.ips[ip] = true
+	l.reload()
+	newIP := contactIP(ip)
+	hasAlias := strings.Contains(ip, "|")
+	aliasedExists := false
+	for e := range l.ips {
+		if contactIP(e) != newIP {
+			continue
+		}
+		if strings.Contains(e, "|") {
+			aliasedExists = true
+		}
+		if hasAlias || !strings.Contains(e, "|") {
+			delete(l.ips, e)
+		}
+	}
+	if hasAlias || !aliasedExists {
+		l.ips[ip] = true
+	}
 	return l.save()
 }
 
