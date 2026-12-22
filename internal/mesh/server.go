@@ -570,12 +570,16 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 			old.Endpoint = p.Endpoint
 			learnedEP = true
 		}
-		// Perfil (alias/psm) viaja no PeerInfo do heartbeat —
-		// atualiza sempre que o peer reportar valor novo.
+		// Perfil (alias/psm/status/avatar) viaja no PeerInfo do
+		// heartbeat — atualiza sempre que o peer reportar valor novo.
 		if p.Alias != "" {
 			old.Alias = p.Alias
 		}
 		old.Psm = p.Psm
+		// Invisível→visível com o peer online = "acabou de entrar"
+		// para quem vê (mesmo aviso do offline→online).
+		cameVisible := s.online[p.IpFixo] && old.Status == "Invisível" &&
+			p.Status != "" && p.Status != "Invisível"
 		old.Status = p.Status
 		// Avatar (miniatura JPEG) viaja no heartbeat — atualiza
 		// quando o peer reporta um novo.
@@ -593,6 +597,9 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 			} else if err := s.node.AddRoute(cidr); err != nil {
 				fmt.Fprintf(os.Stderr, "rota %s: %v\n", cidr, err)
 			}
+		}
+		if cameVisible && s.presenceHook != nil {
+			s.presenceHook(p.IpFixo)
 		}
 		return
 	}
@@ -856,8 +863,22 @@ func (s *Server) setOnline(ipFixo string, online bool) {
 		fmt.Fprintf(os.Stderr, "presença: %s %s\n", ipFixo, map[bool]string{true: "online", false: "offline"}[online])
 	}
 	if online && seen && !prev && s.presenceHook != nil {
-		s.presenceHook(ipFixo)
+		// Invisível não anuncia entrada — a volta ao visível é
+		// detectada em addPeer (troca de status no heartbeat).
+		if s.peerStatus(ipFixo) != "Invisível" {
+			s.presenceHook(ipFixo)
+		}
 	}
+}
+
+// peerStatus devolve o status propagado do peer ("" se desconhecido).
+func (s *Server) peerStatus(ip string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.peers[ip]; ok {
+		return p.Status
+	}
+	return ""
 }
 
 // RunHeartbeat envia Presence a todos os peers a cada interval e
