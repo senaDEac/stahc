@@ -940,11 +940,11 @@ body.contacts-ui .wlm-window {
   border-right-color: red;
   padding-bottom: 12px;
   background-clip: padding-box;
-  box-shadow: inset 0 -1px 0 #ffffff;
+  box-shadow: inset 0 -1px 0 red;
 }
 /* ===== Borda Transparente (rodapé da janela de contatos) =====
    Região entre a linha branca (.wlm-inner-frame border-bottom) e a
-   linha branca inferior (inset shadow do .wlm-window): padding-bottom do
+   linha vermelha (inset shadow do .wlm-window): padding-bottom do
    wlm-window (12px) = altura da Borda Transparente. */
 body.contacts-ui .wlm-inner-frame {
   min-height: 100%;
