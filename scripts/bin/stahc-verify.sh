@@ -61,6 +61,21 @@ for b in bin/stahc-vine bin/stahc-uno; do
   [ -z "$stale" ] && ok "$b atualizado" || bad "$b MAIS VELHO que: $stale— rebuild pendente"
 done
 
+# ---------- 3b. Portabilidade: compilação cruzada ----------
+# O core é multi-plataforma; símbolo de outro GOOS sem build tag
+# quebra o cross-build (foi o caso do consoleLoop/termios).
+hdr "portabilidade (cross-compile)"
+mkdir -p /tmp/stahc-xbuild
+for target in "windows amd64" "darwin arm64" "android arm64"; do
+  set -- $target
+  if GOOS=$1 GOARCH=$2 CGO_ENABLED=0 go build -o "/tmp/stahc-xbuild/stahc-$1-$2" ./cmd/stahc 2>/tmp/stahc-xbuild/err.log; then
+    ok "compila para $1/$2"
+  else
+    bad "cross-build $1/$2 falhou: $(head -3 /tmp/stahc-xbuild/err.log | tr '\n' ' ')"
+  fi
+done
+rm -rf /tmp/stahc-xbuild
+
 # ---------- 4. Vine: nó -ui, web, shell único ----------
 hdr "vine (stahc3 join)"
 if pgrep -f 'bin/stahc-vine join' >/dev/null; then

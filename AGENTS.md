@@ -199,6 +199,7 @@ O verify (`scripts/bin/stahc-verify.sh`) valida (exit ≠ 0 se houver falha):
 - **overlay WG com dados**: `ping -6` no ip_fixo do peer nos dois sentidos (só roteável via `stahc*`) + ip rule `-> main` para ip_fixo em range tailscale — presença verde sozinha não prova WG (o fallback tailscale a mascara);
 - **launch script sem drift**: `scripts/bin/uno-launch-stahc.sh` do repo == cópia em `/mnt/usuarios/Dados/projetos/scripts/bin/` (md5) — o `stahc-ship.sh` sincroniza a cópia automaticamente no deploy e o verify compara os dois caminhos reais;
 - **paridade de estado**: a lista de grupos servida por `/api/state` deve ser idêntica nos dois nós — `groups.json` ausente no storeDir do uno faz o grupo existir no ACL mas não aparecer na UI (foi o caso do `geral` em 22/dez/2026);
+- **portabilidade**: cross-build `windows/amd64`, `darwin/arm64` e `android/arm64` (`CGO_ENABLED=0`) deve compilar — símbolo de outro GOOS sem build tag reprova (foi o caso do `consoleLoop`);
 - **encerramento do app**: `shell.py` tem `on_delete_contacts`+`contacts_suppressed` (diálogo Sair/Segundo plano) e `webui.go` tem `"/api/quit"` — sem teste vivo (POST mataria o nó); o ciclo quit→offline foi validado manualmente (nó morre → outro lado fica vermelho em ~45s).
 
 Regras derivadas:
