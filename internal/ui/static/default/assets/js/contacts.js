@@ -110,6 +110,7 @@ function bindItems() {
   });
   box.querySelectorAll('.contact-row').forEach((el) => {
     el.onclick = () => {
+      if (el.classList.contains('group-row')) return;
       box.querySelectorAll('.contact-row').forEach((r) => r.classList.remove('selected'));
       el.classList.add('selected');
       openChat(el.dataset.with);
