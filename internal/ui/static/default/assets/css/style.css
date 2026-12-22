@@ -921,6 +921,7 @@ body.contacts-ui .wlm-menubar {
   border-radius: 4px;
   margin: 2px 2px 0 2px;
   padding: 4px 8px 5px 8px;
+  border: 2px solid orange;
 }
 
 /* menubar na mesma largura do corpo (sem margens laterais) */
