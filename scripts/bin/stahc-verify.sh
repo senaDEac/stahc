@@ -96,11 +96,12 @@ else
     || bad "shells GTK na ${UNO_UI_PORT}: ${nsh:-?} (esperado 1)"
 fi
 
-# script de launch no uno roda de /mnt/usuarios/... (cópia local,
-# não o repo via SSHFS) — drift já causou seed sem -endpoint (WG morto)
-local_sum=$(md5sum 00-scripts/launch-stahc-uno.sh | cut -d' ' -f1)
+# script de launch no uno roda de /mnt/usuarios/... (cópia local
+# no unoserver, não o repo via SSHFS) — drift já causou seed sem
+# -endpoint (WG morto). Compara o repo com a cópia que executa.
+local_sum=$(md5sum scripts/bin/uno-launch-stahc.sh | cut -d' ' -f1)
 remote_sum=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
-  'md5sum /mnt/Dados/projetos/stahc/00-scripts/launch-stahc-uno.sh 2>/dev/null | cut -d" " -f1' 2>/dev/null)
+  'md5sum /mnt/usuarios/Dados/projetos/scripts/bin/uno-launch-stahc.sh 2>/dev/null | cut -d" " -f1' 2>/dev/null)
 [ -n "$remote_sum" ] && [ "$local_sum" = "$remote_sum" ] \
   && ok "uno-launch-stahc.sh sincronizado com /mnt" \
   || bad "uno-launch-stahc.sh diverge da cópia /mnt (local=$local_sum remoto=${remote_sum:-?}) — o launch usa a cópia local!"

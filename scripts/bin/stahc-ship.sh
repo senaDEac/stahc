@@ -60,6 +60,11 @@ echo "== 4/5 deploy (relançamento dos dois nós) =="
 # UI é go:embed — os binários já foram rebuildados no passo 0;
 # relançar é o que faz o usuário ver a mudança na hora.
 # relançamento pode falhar por race na porta/TUN — 1 retry após pausa
+# sincroniza a cópia local do launcher no unoserver (a que pode ser
+# executada manualmente) — drift já causou seed sem -endpoint (WG morto)
+ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  'cp /mnt/Dados/projetos/stahc/scripts/bin/uno-launch-stahc.sh /mnt/usuarios/Dados/projetos/scripts/bin/uno-launch-stahc.sh' \
+  || echo "⚠️ sync do launcher /mnt no unoserver falhou"
 bash scripts/bin/vine-launch-stahc.sh >/dev/null 2>&1 \
   || { sleep 5; bash scripts/bin/vine-launch-stahc.sh >/dev/null 2>&1; } \
   || { echo "❌ relançamento vine falhou"; exit 1; }
