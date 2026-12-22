@@ -936,6 +936,7 @@ body.contacts-ui .wlm-window {
   border-radius: 0;
   border-bottom: 5px solid transparent;
   background-clip: padding-box;
+  box-shadow: none;
 }
 body.contacts-ui .wlm-inner-frame {
   min-height: 100%;
