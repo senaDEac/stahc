@@ -793,3 +793,15 @@ setInterval(loadPanes, 4000);
   prevBtn.onclick = () => go(index - 1);
   slots.forEach((s, j) => { s.onclick = () => go(j); });
 })();
+
+/* ===== recolher/expandir coluna de abas ===== */
+(function initRailToggle() {
+  const rail = $('#tabsRail');
+  const btn = $('#railToggle');
+  if (!rail || !btn) return;
+  btn.onclick = () => {
+    const collapsed = rail.classList.toggle('collapsed');
+    btn.innerHTML = collapsed ? '&#187;' : '&#171;';
+    btn.title = collapsed ? 'Expandir painel' : 'Recolher painel';
+  };
+})();
