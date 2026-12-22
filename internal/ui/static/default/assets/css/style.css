@@ -648,7 +648,7 @@ body {
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: #1e4268;
+  color: #8a97a3;
   margin-bottom: 4px;
   cursor: pointer;
   padding: 2px 0;
@@ -705,6 +705,13 @@ body {
    comentário (flex-row) e lê-se como "sujeira" (::2 etc.) */
 .contact-msg { color: #5c6873; flex-basis: 100%; }
 .contact-msg.italic { font-style: italic; }
+
+/* linhas de grupo desabilitadas — cinza como os ícones -off da rail */
+.group-row { cursor: default; }
+.group-row .contact-name,
+.group-row .contact-msg { color: #8a97a3; }
+.group-row .contact-icon-wrap img { filter: grayscale(1); opacity: 0.65; }
+.group-row:hover { background: transparent; }
 .contact-link { color: #2f5b88; text-decoration: none; }
 
 .contact-empty {

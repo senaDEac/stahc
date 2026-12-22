@@ -62,7 +62,7 @@ function contactRowHTML(c) {
 
 function groupRowHTML(name) {
   const search = `grupo ${name}`.toLowerCase();
-  return `<div class="contact-row" data-with="grupo:${esc(name)}" data-search="${esc(search)}">
+  return `<div class="contact-row group-row" data-with="grupo:${esc(name)}" data-search="${esc(search)}">
     ${avatar('avatar-group')}
     <div class="contact-text">
       <span class="contact-name">${esc(name)}</span>
