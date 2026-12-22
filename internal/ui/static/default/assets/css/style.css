@@ -656,7 +656,6 @@ body {
 
 .contact-name { color: #0e1720; }
 .contact-psm { color: #5c6873; font-style: italic; }
-.contact-status-ic { width: 12px; height: 12px; margin: 0 3px 0 5px; vertical-align: -2px; }
 .contact-status-tag { color: #788490; }
 .contact-msg { color: #5c6873; }
 .contact-msg.italic { font-style: italic; }

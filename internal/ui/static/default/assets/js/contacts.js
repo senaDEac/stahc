@@ -39,18 +39,23 @@ function sectionHTML(key, title, count, itemsHTML) {
   </div>`;
 }
 
+// status → boneco colorido (Invisível = offline/vermelho p/ os demais)
+const STATUS_AVATAR = {
+  'Disponível': 'avatar-online',
+  'Ocupado': 'avatar-busy',
+  'Ausente': 'avatar-away',
+  'Invisível': 'avatar-offline',
+};
 function contactRowHTML(c) {
-  const icon = c.online ? 'avatar-online' : 'avatar-offline';
-  const tag = c.online ? '' : '<span class="contact-status-tag"> (Offline)</span>';
+  const icon = !c.online ? 'avatar-offline'
+    : (c.status && STATUS_AVATAR[c.status]) || 'avatar-online';
+  const tag = c.online && c.status !== 'Invisível' ? '' : '<span class="contact-status-tag"> (Offline)</span>';
   const psm = c.psm ? `<span class="contact-psm"> ${esc(c.psm)}</span>` : '';
-  const stIcon = c.status && STATUS_ICONS[c.status]
-    ? `<img class="contact-status-ic" src="${ICONS}${STATUS_ICONS[c.status]}.svg" width="12" height="12" alt="${esc(c.status)}" title="${esc(c.status)}">`
-    : '';
   const search = `${c.name} ${c.psm || ''} ${c.status || ''} ${c.ip}`.toLowerCase();
   return `<div class="contact-row" data-with="${esc(c.ip)}" data-search="${esc(search)}">
     ${avatar(icon)}
     <div class="contact-text">
-      <span class="contact-name">${esc(c.name)}</span>${stIcon}${psm}${tag}
+      <span class="contact-name">${esc(c.name)}</span>${psm}${tag}
       <span class="contact-msg"> ${esc(shortIP(c.ip))}</span>
     </div>
   </div>`;
