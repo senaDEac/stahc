@@ -942,6 +942,7 @@ body.contacts-ui .wlm-inner-frame {
   min-height: 100%;
   border-radius: 0;
   box-shadow: none;
+  border-bottom: 2px solid #ffffff;
 }
 
 /* layout em coluna para o frame preencher a altura restante */
