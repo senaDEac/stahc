@@ -212,17 +212,39 @@ func readJSON(r *http.Request, v any) error {
 	return json.NewDecoder(r.Body).Decode(v)
 }
 
+// avatarDirPath devolve o arquivo que guarda a última pasta usada no
+// seletor de foto ("" se storeDir não configurado).
+func avatarDirPath(storeDir string) string {
+	if storeDir == "" {
+		return ""
+	}
+	return filepath.Join(storeDir, "avatar-dir.txt")
+}
+
 // pickFileDialog abre um seletor nativo de arquivo (zenity ou kdialog)
-// e devolve o caminho escolhido. O diálogo GTK lembra a última pasta.
-func pickFileDialog() (string, error) {
+// já na pasta lastDir (se existir) e devolve o caminho escolhido.
+func pickFileDialog(lastDirFile string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	lastDir := ""
+	if lastDirFile != "" {
+		if b, err := os.ReadFile(lastDirFile); err == nil {
+			d := strings.TrimSpace(string(b))
+			if st, err := os.Stat(d); err == nil && st.IsDir() {
+				lastDir = d
+			}
+		}
+	}
+	zenityArgs := []string{"--file-selection"}
+	if lastDir != "" {
+		zenityArgs = append(zenityArgs, "--filename="+lastDir+"/")
+	}
 	for _, tool := range []struct {
 		bin  string
 		args []string
 	}{
-		{"zenity", []string{"--file-selection"}},
-		{"kdialog", []string{"--getopenfilename", "."}},
+		{"zenity", zenityArgs},
+		{"kdialog", []string{"--getopenfilename", kdialogDir(lastDir)}},
 	} {
 		if _, err := exec.LookPath(tool.bin); err != nil {
 			continue
@@ -239,6 +261,16 @@ func pickFileDialog() (string, error) {
 		return "", fmt.Errorf("%s não retornou arquivo", tool.bin)
 	}
 	return "", fmt.Errorf("nenhum seletor de arquivo disponível (zenity/kdialog)")
+}
+
+func kdialogDir(lastDir string) string {
+	if lastDir != "" {
+		return lastDir
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		return h
+	}
+	return "."
 }
 
 func avatarMime(ext string) string {
@@ -487,7 +519,7 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		path, err := pickFileDialog()
+		path, err := pickFileDialog(avatarDirPath(srv.StoreDir()))
 		if err != nil {
 			// cancel do usuário (zenity/kdialog saem com código 1) → 499
 			// para o frontend não tratar como erro nem abrir fallback
@@ -498,6 +530,11 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			}
 			writeJSON(w, http.StatusBadGateway, map[string]string{"erro": err.Error()})
 			return
+		}
+		// lembra a pasta para o próximo diálogo
+		if dir := avatarDirPath(srv.StoreDir()); dir != "" {
+			_ = os.MkdirAll(filepath.Dir(dir), 0o700)
+			_ = os.WriteFile(dir, []byte(filepath.Dir(path)), 0o600)
 		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
