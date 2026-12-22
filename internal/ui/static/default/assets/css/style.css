@@ -939,7 +939,7 @@ body.contacts-ui .wlm-window {
   border-left-color: red;
   border-right-color: red;
   background-clip: padding-box;
-  box-shadow: none;
+  box-shadow: inset 0 -1px 0 red;
 }
 body.contacts-ui .wlm-inner-frame {
   min-height: 100%;
