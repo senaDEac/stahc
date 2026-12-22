@@ -650,6 +650,7 @@ body {
   color: #111111;
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 2px;
   min-width: 0;
 }
@@ -657,7 +658,9 @@ body {
 .contact-name { color: #0e1720; }
 .contact-psm { color: #5c6873; font-style: italic; }
 .contact-status-tag { color: #788490; }
-.contact-msg { color: #5c6873; }
+/* ip/subtítulo na linha de baixo — sem isso ele fica colado no
+   comentário (flex-row) e lê-se como "sujeira" (::2 etc.) */
+.contact-msg { color: #5c6873; flex-basis: 100%; }
 .contact-msg.italic { font-style: italic; }
 .contact-link { color: #2f5b88; text-decoration: none; }
 
