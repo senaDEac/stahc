@@ -761,6 +761,10 @@ setInterval(loadPanes, 4000);
   const rail = $('#tabsRail');
   const btn = $('#railToggle');
   if (!rail || !btn) return;
+  // coluna sempre nasce fechada a cada abertura do programa
+  rail.classList.add('collapsed');
+  btn.innerHTML = '&#187;';
+  btn.title = 'Expandir painel';
   btn.onclick = () => {
     const collapsed = rail.classList.toggle('collapsed');
     btn.innerHTML = collapsed ? '&#187;' : '&#171;';
