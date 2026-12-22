@@ -221,20 +221,30 @@ func avatarDirPath(storeDir string) string {
 	return filepath.Join(storeDir, "avatar-dir.txt")
 }
 
+// lastAvatarDir devolve a última pasta usada no seletor de foto
+// ("" se não houver).
+func lastAvatarDir(storeDir string) string {
+	f := avatarDirPath(storeDir)
+	if f == "" {
+		return ""
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return ""
+	}
+	d := strings.TrimSpace(string(b))
+	if st, err := os.Stat(d); err == nil && st.IsDir() {
+		return d
+	}
+	return ""
+}
+
 // pickFileDialog abre um seletor nativo de arquivo (zenity ou kdialog)
 // já na pasta lastDir (se existir) e devolve o caminho escolhido.
-func pickFileDialog(lastDirFile string) (string, error) {
+func pickFileDialog(storeDir string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	lastDir := ""
-	if lastDirFile != "" {
-		if b, err := os.ReadFile(lastDirFile); err == nil {
-			d := strings.TrimSpace(string(b))
-			if st, err := os.Stat(d); err == nil && st.IsDir() {
-				lastDir = d
-			}
-		}
-	}
+	lastDir := lastAvatarDir(storeDir)
 	zenityArgs := []string{"--file-selection"}
 	if lastDir != "" {
 		zenityArgs = append(zenityArgs, "--filename="+lastDir+"/")
@@ -519,7 +529,7 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		path, err := pickFileDialog(avatarDirPath(srv.StoreDir()))
+		path, err := pickFileDialog(srv.StoreDir())
 		if err != nil {
 			// cancel do usuário (zenity/kdialog saem com código 1) → 499
 			// para o frontend não tratar como erro nem abrir fallback
@@ -552,6 +562,111 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		}
 		w.Header().Set("Content-Type", mime)
 		w.Header().Set("X-Avatar-Name", filepath.Base(path))
+		_, _ = w.Write(raw)
+	})
+
+	// GET /api/fs/list?path= — lista diretório para o file picker da
+	// foto de perfil: pastas primeiro, depois imagens. path vazio usa
+	// a última pasta salva (avatar-dir.txt) ou o home.
+	mux.HandleFunc("/api/fs/list", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		p := r.URL.Query().Get("path")
+		if p != "" {
+			p = filepath.Clean(p)
+		}
+		if p == "" || p == "." {
+			p = lastAvatarDir(srv.StoreDir())
+		}
+		if p == "" {
+			p, _ = os.UserHomeDir()
+		}
+		// remember=1 → grava a pasta navegada para reabrir nela depois
+		if r.URL.Query().Get("remember") == "1" {
+			if f := avatarDirPath(srv.StoreDir()); f != "" {
+				_ = os.MkdirAll(filepath.Dir(f), 0o700)
+				_ = os.WriteFile(f, []byte(p), 0o600)
+			}
+		}
+		entries, err := os.ReadDir(p)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"erro": err.Error()})
+			return
+		}
+		type item struct {
+			Name string `json:"name"`
+			Path string `json:"path"`
+			Size int64  `json:"size,omitempty"`
+		}
+		dirs, imgs := []item{}, []item{}
+		for _, e := range entries {
+			if len(imgs) >= 1000 {
+				break
+			}
+			full := filepath.Join(p, e.Name())
+			if e.IsDir() {
+				dirs = append(dirs, item{Name: e.Name(), Path: full})
+				continue
+			}
+			if !e.Type().IsRegular() {
+				continue
+			}
+			ext := strings.ToLower(filepath.Ext(e.Name()))
+			switch ext {
+			case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg":
+				info, err := e.Info()
+				if err != nil {
+					continue
+				}
+				imgs = append(imgs, item{Name: e.Name(), Path: full, Size: info.Size()})
+			}
+		}
+		sort.Slice(dirs, func(i, j int) bool { return strings.ToLower(dirs[i].Name) < strings.ToLower(dirs[j].Name) })
+		sort.Slice(imgs, func(i, j int) bool { return strings.ToLower(imgs[i].Name) < strings.ToLower(imgs[j].Name) })
+		parent := filepath.Dir(p)
+		if parent == p {
+			parent = ""
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"path": p, "parent": parent, "dirs": dirs, "images": imgs,
+		})
+	})
+
+	// GET /api/fs/file?path= — serve uma imagem do disco para
+	// thumbnail/preview do picker (somente image/*, até 20MB).
+	mux.HandleFunc("/api/fs/file", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		p := filepath.Clean(r.URL.Query().Get("path"))
+		if p == "." || p == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"erro": "path vazio"})
+			return
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"erro": err.Error()})
+			return
+		}
+		if len(raw) == 0 || len(raw) > 20<<20 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"erro": "vazio ou >20MB"})
+			return
+		}
+		mime := http.DetectContentType(raw)
+		if !strings.HasPrefix(mime, "image/") {
+			// DetectContentType não reconhece SVG (vem text/xml)
+			if strings.EqualFold(filepath.Ext(p), ".svg") {
+				mime = "image/svg+xml"
+			} else {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"erro": "não é imagem"})
+				return
+			}
+		}
+		w.Header().Set("Content-Type", mime)
+		w.Header().Set("Cache-Control", "private, max-age=3600")
 		_, _ = w.Write(raw)
 	})
 

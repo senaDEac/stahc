@@ -447,37 +447,9 @@ function openAvatarEditor(file, onSave, saved) {
   input.style.display = 'none';
   document.body.appendChild(input);
   img.style.cursor = 'pointer';
-  const pickViaInput = () => input.click();
-  img.onclick = async () => {
-    // 1) diálogo nativo do SO (lembrar última pasta) via /api/pick-avatar
-    try {
-      const res = await fetch('/api/pick-avatar', { method: 'POST' });
-      if (res.status === 499) return;            // usuário cancelou
-      if (res.ok) {
-        const name = res.headers.get('X-Avatar-Name') || 'foto';
-        const blob = await res.blob();
-        const frame = await loadAvatarFrame();
-        openAvatarEditor(new File([blob], name, { type: blob.type }), async (out) => {
-          try {
-            const r2 = await fetch('/api/avatar', { method: 'POST', body: out });
-            if (!r2.ok) throw new Error('HTTP ' + r2.status);
-            img.src = '/api/avatar?v=' + Date.now();
-          } catch (e) {
-            alert('falha ao enviar foto: ' + e.message);
-          }
-        }, frame);
-        return;
-      }
-      // servidor sem zenity/kdialog ou display → fallback abaixo
-    } catch (e) { /* rede/servidor indisponível → fallback */ }
-    pickViaInput();
-  };
-  input.onchange = async () => {
-    const f = input.files && input.files[0];
-    input.value = '';
-    if (!f) return;
+  const launchEditor = async (file) => {
     const frame = await loadAvatarFrame();
-    openAvatarEditor(f, async (blob) => {
+    openAvatarEditor(file, async (blob) => {
       try {
         const res = await fetch('/api/avatar', { method: 'POST', body: blob });
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -487,7 +459,131 @@ function openAvatarEditor(file, onSave, saved) {
       }
     }, frame);
   };
+  img.onclick = () => openImagePicker(launchEditor);
+  input.onchange = async () => {
+    const f = input.files && input.files[0];
+    input.value = '';
+    if (!f) return;
+    launchEditor(f);
+  };
 })();
+
+/* ===== file picker próprio: grade de ícones + preview ===== */
+function openImagePicker(onFile) {
+  const ov = document.createElement('div');
+  ov.className = 'fs-picker-overlay';
+  ov.innerHTML = `
+    <div class="fs-picker">
+      <div class="fs-picker-head">
+        <button class="fs-up" title="Pasta acima"><img src="${ICONS}arrow-up.svg"></button>
+        <div class="fs-path"></div>
+        <button class="fs-x" title="Fechar">&times;</button>
+      </div>
+      <div class="fs-picker-body">
+        <div class="fs-grid"></div>
+        <div class="fs-side">
+          <div class="fs-preview"><img alt=""></div>
+          <div class="fs-pname"></div>
+        </div>
+      </div>
+      <div class="fs-picker-foot">
+        <button class="fs-cancel">Cancelar</button>
+        <button class="fs-ok" disabled>Escolher</button>
+      </div>
+    </div>`;
+  document.body.appendChild(ov);
+  const $ = (s) => ov.querySelector(s);
+  const grid = $('.fs-grid'), pathEl = $('.fs-path');
+  const prevImg = $('.fs-preview img'), prevName = $('.fs-pname');
+  const okBtn = $('.fs-ok');
+  let cur = { path: '', parent: '', dirs: [], images: [] };
+  let sel = null; // path da imagem selecionada
+
+  const close = () => ov.remove();
+  const choose = async () => {
+    if (!sel) return;
+    try {
+      const r = await fetch('/api/fs/file?path=' + encodeURIComponent(sel));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const blob = await r.blob();
+      const name = sel.split('/').pop();
+      close();
+      onFile(new File([blob], name, { type: blob.type }));
+    } catch (e) {
+      alert('falha ao ler imagem: ' + e.message);
+    }
+  };
+
+  const render = () => {
+    grid.innerHTML = '';
+    pathEl.textContent = cur.path || '/';
+    pathEl.title = cur.path;
+    $('.fs-up').disabled = !cur.parent;
+    // pastas primeiro
+    for (const d of cur.dirs) {
+      const c = document.createElement('div');
+      c.className = 'fs-cell fs-dir';
+      c.innerHTML = `<img class="fs-ico" src="${ICONS}folder.svg"><span class="fs-name"></span>`;
+      c.querySelector('.fs-name').textContent = d.name;
+      c.title = d.path;
+      c.onclick = () => navigate(d.path);
+      grid.appendChild(c);
+    }
+    // imagens
+    for (const im of cur.images) {
+      const c = document.createElement('div');
+      c.className = 'fs-cell fs-img';
+      const thumb = document.createElement('img');
+      thumb.loading = 'lazy';
+      thumb.src = '/api/fs/file?path=' + encodeURIComponent(im.path);
+      const nm = document.createElement('span');
+      nm.className = 'fs-name'; nm.textContent = im.name;
+      c.appendChild(thumb); c.appendChild(nm);
+      c.title = im.path;
+      c.onclick = () => {
+        sel = im.path;
+        grid.querySelectorAll('.fs-img.sel').forEach(x => x.classList.remove('sel'));
+        c.classList.add('sel');
+        prevImg.src = thumb.src;
+        prevName.textContent = im.name;
+        okBtn.disabled = false;
+      };
+      c.ondblclick = () => { sel = im.path; choose(); };
+      grid.appendChild(c);
+    }
+    if (!cur.dirs.length && !cur.images.length) {
+      const e = document.createElement('div');
+      e.className = 'fs-empty';
+      e.textContent = 'pasta vazia (sem subpastas ou imagens)';
+      grid.appendChild(e);
+    }
+  };
+
+  const navigate = async (p) => {
+    sel = null; okBtn.disabled = true; prevImg.removeAttribute('src'); prevName.textContent = '';
+    pathEl.textContent = 'carregando…';
+    try {
+      const r = await fetch('/api/fs/list?remember=1&path=' + encodeURIComponent(p || ''));
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
+      cur = j; render();
+    } catch (e) {
+      pathEl.textContent = 'erro: ' + e.message;
+    }
+  };
+
+  $('.fs-up').onclick = () => cur.parent && navigate(cur.parent);
+  $('.fs-x').onclick = close;
+  $('.fs-cancel').onclick = close;
+  okBtn.onclick = choose;
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  const onKey = (e) => { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', onKey); } };
+  document.addEventListener('keydown', onKey);
+  const origRemove = ov.remove.bind(ov);
+  ov.remove = () => { document.removeEventListener('keydown', onKey); origRemove(); };
+
+  navigate('');
+}
 
 /* ===== recados (local) ===== */
 (function initRecados() {
