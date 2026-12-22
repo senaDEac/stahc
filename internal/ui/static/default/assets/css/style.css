@@ -659,6 +659,7 @@ body {
 }
 
 .contact-name { color: #0e1720; }
+.contact-psm { color: #5c6873; font-style: italic; }
 .contact-status-tag { color: #788490; }
 .contact-msg { color: #5c6873; }
 .contact-msg.italic { font-style: italic; }

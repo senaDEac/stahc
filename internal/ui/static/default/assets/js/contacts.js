@@ -42,11 +42,12 @@ function sectionHTML(key, title, count, itemsHTML) {
 function contactRowHTML(c) {
   const icon = c.online ? 'avatar-online' : 'avatar-offline';
   const tag = c.online ? '' : '<span class="contact-status-tag"> (Offline)</span>';
-  const search = `${c.name} ${c.ip}`.toLowerCase();
+  const psm = c.psm ? `<span class="contact-psm"> ${esc(c.psm)}</span>` : '';
+  const search = `${c.name} ${c.psm || ''} ${c.ip}`.toLowerCase();
   return `<div class="contact-row" data-with="${esc(c.ip)}" data-search="${esc(search)}">
     ${avatar(icon)}
     <div class="contact-text">
-      <span class="contact-name">${esc(c.name)}</span>${tag}
+      <span class="contact-name">${esc(c.name)}</span>${psm}${tag}
       <span class="contact-msg"> ${esc(shortIP(c.ip))}</span>
     </div>
   </div>`;
@@ -157,9 +158,12 @@ async function loadState() {
     const st = await api('/api/state');
     state.me = st.my_ip;
     state.myName = st.my_name || '';
+    state.myPsm = st.my_psm || '';
     state.contacts = st.contacts || [];
     state.groups = st.groups || [];
     $('#me-name').textContent = state.myName || shortIP(state.me);
+    const psmEl = $('#me-psm-text');
+    if (psmEl && state.myPsm) psmEl.textContent = state.myPsm;
     renderList();
   } catch (e) { console.error('state', e); }
 }
@@ -247,15 +251,17 @@ function setStatus(label) {
   document.addEventListener('click', closeMenu);
 })();
 
-/* ===== PSM editável (local) ===== */
+/* ===== PSM editável (propaga via /api/profile) ===== */
 (function initPsm() {
   const el = $('#me-psm-text');
-  try { el.textContent = localStorage.getItem('stahc-psm') || el.textContent; } catch (e) {}
   $('#me-psm').onclick = () => {
-    const v = prompt('Recado pessoal:', el.textContent);
+    const v = prompt('Recado pessoal:', el.textContent === 'online na malha stahc' ? '' : el.textContent);
     if (v === null) return;
-    el.textContent = v;
-    try { localStorage.setItem('stahc-psm', v); } catch (e) {}
+    const psm = v.trim();
+    post('/api/profile', { psm }).then(() => {
+      el.textContent = psm || 'online na malha stahc';
+      loadState();
+    }).catch((e) => alert('falha ao salvar recado: ' + e.message));
   };
 })();
 

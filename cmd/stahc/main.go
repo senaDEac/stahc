@@ -411,6 +411,7 @@ func serveMesh(node *wg.Node, addrCIDR string, port int, initial []*pb.PeerInfo,
 		if gl, err := blocks.Open(groupPath()); err == nil {
 			srv.SetGroups(gl)
 		}
+		srv.LoadProfile()
 	}
 	applyUpdateEnv(srv)
 	serveMeshTailscale(srv, port)
@@ -578,6 +579,7 @@ func cmdSeed(args []string) error {
 		} else {
 			fmt.Fprintf(os.Stderr, "seed: public key WG: %v\n", err)
 		}
+		srv.LoadProfile() // depois de SetSelf — self precisa existir
 		if id, err := crypto.LoadOrCreate(); err == nil {
 			srv.SetSigner(id)
 		}
@@ -1757,7 +1759,12 @@ func cmdAlias(args []string) error {
 	}
 
 	if *set != "" {
-		data, _ := json.MarshalIndent(map[string]string{"alias": *set}, "", "  ")
+		prof := map[string]string{}
+		if raw, err := os.ReadFile(p); err == nil {
+			_ = json.Unmarshal(raw, &prof) // preserva psm e campos futuros
+		}
+		prof["alias"] = *set
+		data, _ := json.MarshalIndent(prof, "", "  ")
 		if err := os.WriteFile(p, data, 0o600); err != nil {
 			return err
 		}

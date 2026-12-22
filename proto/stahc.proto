@@ -71,6 +71,7 @@ message PeerInfo {
   string ip_fixo = 3;           // fd00:57ac::X
   string id_pubkey = 4;         // chave pública Ed25519 do membro (assina BLOCK_NOTICE etc.)
   string alias = 5;             // apelido de exibição do membro (editável, propagado via heartbeat)
+  string psm = 6;               // recado pessoal do membro (editável, propagado via heartbeat)
 }
 
 // Resposta de resgate bem-sucedida.

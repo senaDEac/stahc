@@ -570,6 +570,12 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 			old.Endpoint = p.Endpoint
 			learnedEP = true
 		}
+		// Perfil (alias/psm) viaja no PeerInfo do heartbeat —
+		// atualiza sempre que o peer reportar valor novo.
+		if p.Alias != "" {
+			old.Alias = p.Alias
+		}
+		old.Psm = p.Psm
 		s.mu.Unlock()
 		// Endpoint aprendido tardiamente (ex.: seed que antes não
 		// reportava): sem AddPeer a rota existe mas o túnel WG nunca
@@ -610,6 +616,77 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 // SetBlocks registra a blocklist local — peers nela têm mensagens,
 // presença e digitando descartados silenciosamente.
 func (s *Server) SetBlocks(l *blocks.List) { s.blocks = l }
+
+// --- perfil do membro (alias.json: {"alias","psm"}) ---
+// O perfil viaja no PeerInfo (alias/psm) dentro de PRESENCE e
+// PEER_EXCHANGE — peers aprendem nome e recado pelo heartbeat.
+
+func (s *Server) profilePath() string {
+	if s.storeDir == "" {
+		return ""
+	}
+	return filepath.Join(s.storeDir, "alias.json")
+}
+
+// LoadProfile carrega alias.json para self.Alias/self.Psm. Chamar
+// depois de SetStoreDir + SetSelf.
+func (s *Server) LoadProfile() {
+	p := s.profilePath()
+	if p == "" {
+		return
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	var prof struct {
+		Alias string `json:"alias"`
+		Psm   string `json:"psm"`
+	}
+	if json.Unmarshal(raw, &prof) != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.self != nil {
+		s.self.Alias = prof.Alias
+		s.self.Psm = prof.Psm
+	}
+}
+
+// Profile devolve alias/psm atuais de self.
+func (s *Server) Profile() (alias, psm string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.self != nil {
+		return s.self.Alias, s.self.Psm
+	}
+	return "", ""
+}
+
+// SetProfile grava alias.json e atualiza self; dispara um PRESENCE
+// imediato para propagar a mudança sem esperar o próximo heartbeat.
+func (s *Server) SetProfile(alias, psm string) error {
+	p := s.profilePath()
+	if p == "" {
+		return fmt.Errorf("storeDir não configurado")
+	}
+	raw, err := json.MarshalIndent(map[string]string{"alias": alias, "psm": psm}, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(p, raw, 0o600); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if s.self != nil {
+		s.self.Alias = alias
+		s.self.Psm = psm
+	}
+	s.mu.Unlock()
+	go s.sendPresenceAll()
+	return nil
+}
 
 // blocked reporta se o ip está na blocklist.
 func (s *Server) blocked(ip string) bool {
