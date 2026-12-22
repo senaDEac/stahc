@@ -113,7 +113,7 @@ var (
 
 func uhOhFile() (string, error) {
 	uhOhOnce.Do(func() {
-		b, err := webAssets.ReadFile("static/default/sounds/uh-oh.mp3")
+		b, err := webAssets.ReadFile("static/default/assets/sounds/uh-oh.mp3")
 		if err != nil {
 			uhOhErr = err
 			return

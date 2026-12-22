@@ -26,7 +26,7 @@ const post = (path, body) =>
 
 const ICONS = '/assets/imgs/icons/';
 const avatar = (icon) =>
-  `<div class="contact-icon-wrap"><img src="${ICONS}${icon}.svg" width="18" height="18" alt=""></div>`;
+  `<div class="contact-icon-wrap"><img src="${ICONS}${icon}${icon.includes('.') ? '' : '.svg'}" width="18" height="18" alt=""></div>`;
 
 function sectionHTML(key, title, count, itemsHTML) {
   const isCollapsed = collapsed.has(key);
@@ -41,13 +41,13 @@ function sectionHTML(key, title, count, itemsHTML) {
 
 // status → boneco colorido (Invisível = offline/vermelho p/ os demais)
 const STATUS_AVATAR = {
-  'Disponível': 'avatar-online',
-  'Ocupado': 'avatar-busy',
-  'Ausente': 'avatar-away',
+  'Disponível': 'avatar-online.png',
+  'Ocupado': 'avatar-busy.png',
+  'Ausente': 'avatar-away.png',
 };
 function contactRowHTML(c) {
   const icon = c.online
-    ? ((c.status && STATUS_AVATAR[c.status]) || 'avatar-online')
+    ? ((c.status && STATUS_AVATAR[c.status]) || 'avatar-online.png')
     : 'avatar-offline';
   const tag = c.online ? '' : '<span class="contact-status-tag"> (Offline)</span>';
   const psm = c.psm ? `<span class="contact-psm"> ${esc(c.psm)}</span>` : '';

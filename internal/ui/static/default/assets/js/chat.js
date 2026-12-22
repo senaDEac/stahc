@@ -63,7 +63,7 @@ function render() {
     `grupo ${TARGET}` : ` <${shortIP(TARGET)}>`;
   $('#messages').innerHTML =
     `<div class="security-note">
-      <img src="${ICONS}security.svg" alt="">
+      <img src="${ICONS}security.png" alt="">
       <span>Never give out your password or credit card number in an instant message conversation.</span>
     </div>` +
     state.msgs.map(msgHTML).join('');
@@ -129,13 +129,13 @@ async function loadState() {
         // foto propagada pelo peer (PeerInfo.avatar)
         av.onerror = () => {
           av.onerror = null;
-          av.src = (c.online ? ICONS + 'avatar-online.svg' : ICONS + 'avatar-offline.svg');
+          av.src = (c.online ? ICONS + 'avatar-online.png' : ICONS + 'avatar-offline.svg');
         };
         av.src = '/api/peer-avatar?ip=' + encodeURIComponent(TARGET);
       } else {
         av.onerror = null;
         av.src = (c && c.online) ?
-          ICONS + 'avatar-online.svg' : ICONS + 'avatar-offline.svg';
+          ICONS + 'avatar-online.png' : ICONS + 'avatar-offline.svg';
       }
     } else {
       state.title = TARGET;

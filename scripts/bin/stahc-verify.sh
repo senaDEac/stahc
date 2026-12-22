@@ -285,7 +285,7 @@ grep -q 'railToggle' "$J" && grep -q "classList.add('collapsed')" "$J" \
   && ok "coluna de abas retrátil e nasce fechada" \
   || bad "railToggle/collapsed ausente — coluna não retrai ou nasce aberta"
 # ícones: 5 slots, todos cinza (-off), sem xbox duplicado
-off=$(grep -c 'tab-.*-off\.svg' "$H" || true)
+off=$(grep -cE 'tab-.*-off\.(svg|png)' "$H" || true)
 slots=$(grep -c 'class="tab-slot"' "$H" || true)
 [ "$off" = "5" ] && [ "$slots" = "5" ] \
   && ok "5 ícones cinza (-off) na rail, sem duplicado" \
