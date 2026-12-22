@@ -56,7 +56,6 @@ function contactRowHTML(c) {
     ${avatar(icon)}
     <div class="contact-text">
       <span class="contact-name">${esc(c.name)}</span>${psm}${tag}
-      <span class="contact-msg"> ${esc(shortIP(c.ip))}</span>
     </div>
   </div>`;
 }
