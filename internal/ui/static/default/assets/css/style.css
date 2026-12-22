@@ -935,6 +935,9 @@ body.contacts-ui .wlm-window {
   height: 100%;
   border-radius: 0;
   border-bottom: 5px solid transparent;
+  border-top-color: red;
+  border-left-color: red;
+  border-right-color: red;
   background-clip: padding-box;
   box-shadow: none;
 }
