@@ -106,6 +106,20 @@ remote_sum=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
   && ok "uno-launch-stahc.sh sincronizado com /mnt" \
   || bad "uno-launch-stahc.sh diverge da cópia /mnt (local=$local_sum remoto=${remote_sum:-?}) — o launch usa a cópia local!"
 
+# ---------- 5b. Paridade de estado (grupos) ----------
+# groups.json vive no storeDir ($HOME/.config/stahc do nó = /root nos
+# dois lados); sem ele o grupo existe no ACL mas não aparece na UI.
+# Compara a lista servida pela API dos dois nós — deve ser idêntica.
+hdr "paridade de estado (uno)"
+vgroups=$(curl -sf -m 4 http://127.0.0.1:38306/api/state 2>/dev/null \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin).get("groups"))' 2>/dev/null)
+ugroups=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  "curl -sf -m 4 http://127.0.0.1:${UNO_UI_PORT}/api/state" 2>/dev/null \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin).get("groups"))' 2>/dev/null)
+[ -n "$vgroups" ] && [ "$vgroups" = "$ugroups" ] \
+  && ok "grupos idênticos nos dois nós ($vgroups)" \
+  || bad "grupos divergem: vine=$vgroups uno=$ugroups (groups.json ausente no storeDir do uno?)"
+
 # ---------- 6. Persistência de posição+tamanho das janelas ----------
 # shell.geom.json deve ter, por pane, [x, y, w, h] (ou +flag de
 # maximizado): coordenadas em faixa sã e tamanho >= piso absoluto.
