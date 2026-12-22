@@ -498,7 +498,7 @@ body {
 .friends-header-bar {
   height: 30px;
   padding: 0 12px;
-  background: linear-gradient(180deg, #f3f8fd 0%, #e4effa 100%);
+  background: yellow;
   border-bottom: 1px solid #c3d6e8;
   display: flex;
   align-items: center;
@@ -950,7 +950,7 @@ body.contacts-ui .wlm-inner-frame {
   display: flex;
   flex-direction: column;
 }
-body.contacts-ui .wlm-body { flex: 1; height: auto; min-height: 0; }
+body.contacts-ui .wlm-body { flex: 1; height: auto; min-height: 0; background: yellow; }
 
 /* ===== chat Aero (mock chat-3.html) — janela com borda transparente ===== */
 body.chat-ui {
