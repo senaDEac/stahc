@@ -554,10 +554,11 @@ body {
 
 .rail-toggle {
   position: absolute;
-  top: 6px;
-  right: 2px;
-  width: 14px;
-  height: 28px;
+  top: 50%;
+  right: 1px;
+  transform: translateY(-50%);
+  width: 13px;
+  height: 44px;
   border: 1px solid #b8cde0;
   border-radius: 7px;
   background: linear-gradient(180deg, #ffffff 0%, #dbe7f3 100%);
@@ -580,6 +581,7 @@ body {
 .left-tabs-rail.collapsed .rail-toggle {
   right: auto;
   left: 2px;
+  transform: translateY(-50%);
 }
 
 .rail-nav-btn {
