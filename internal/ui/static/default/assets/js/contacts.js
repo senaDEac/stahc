@@ -447,7 +447,31 @@ function openAvatarEditor(file, onSave, saved) {
   input.style.display = 'none';
   document.body.appendChild(input);
   img.style.cursor = 'pointer';
-  img.onclick = () => input.click();
+  const pickViaInput = () => input.click();
+  img.onclick = async () => {
+    // 1) diálogo nativo do SO (lembrar última pasta) via /api/pick-avatar
+    try {
+      const res = await fetch('/api/pick-avatar', { method: 'POST' });
+      if (res.status === 499) return;            // usuário cancelou
+      if (res.ok) {
+        const name = res.headers.get('X-Avatar-Name') || 'foto';
+        const blob = await res.blob();
+        const frame = await loadAvatarFrame();
+        openAvatarEditor(new File([blob], name, { type: blob.type }), async (out) => {
+          try {
+            const r2 = await fetch('/api/avatar', { method: 'POST', body: out });
+            if (!r2.ok) throw new Error('HTTP ' + r2.status);
+            img.src = '/api/avatar?v=' + Date.now();
+          } catch (e) {
+            alert('falha ao enviar foto: ' + e.message);
+          }
+        }, frame);
+        return;
+      }
+      // servidor sem zenity/kdialog ou display → fallback abaixo
+    } catch (e) { /* rede/servidor indisponível → fallback */ }
+    pickViaInput();
+  };
   input.onchange = async () => {
     const f = input.files && input.files[0];
     input.value = '';

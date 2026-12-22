@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -208,6 +210,35 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func readJSON(r *http.Request, v any) error {
 	defer r.Body.Close()
 	return json.NewDecoder(r.Body).Decode(v)
+}
+
+// pickFileDialog abre um seletor nativo de arquivo (zenity ou kdialog)
+// e devolve o caminho escolhido. O diálogo GTK lembra a última pasta.
+func pickFileDialog() (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	for _, tool := range []struct {
+		bin  string
+		args []string
+	}{
+		{"zenity", []string{"--file-selection"}},
+		{"kdialog", []string{"--getopenfilename", "."}},
+	} {
+		if _, err := exec.LookPath(tool.bin); err != nil {
+			continue
+		}
+		out, err := exec.CommandContext(ctx, tool.bin, tool.args...).Output()
+		if err != nil {
+			// binário existe (LookPath ok): erro = cancelou ou falhou
+			// no display — não abrir segundo diálogo em sequência
+			return "", fmt.Errorf("%s falhou: %v", tool.bin, err)
+		}
+		if p := strings.TrimSpace(string(out)); p != "" {
+			return p, nil
+		}
+		return "", fmt.Errorf("%s não retornou arquivo", tool.bin)
+	}
+	return "", fmt.Errorf("nenhum seletor de arquivo disponível (zenity/kdialog)")
 }
 
 func avatarMime(ext string) string {
@@ -444,6 +475,47 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
+	})
+
+	// POST /api/pick-avatar — abre diálogo nativo (zenity/kdialog) para
+	// escolher a foto. O file chooser GTK lembra a última pasta usada,
+	// o que o <input type=file> do webview não garante. Devolve os
+	// bytes da imagem + X-Avatar-Name; o enquadramento continua no
+	// editor do frontend.
+	mux.HandleFunc("/api/pick-avatar", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		path, err := pickFileDialog()
+		if err != nil {
+			// cancel do usuário (zenity/kdialog saem com código 1) → 499
+			// para o frontend não tratar como erro nem abrir fallback
+			var ee *exec.ExitError
+			if errors.As(err, &ee) && ee.ExitCode() == 1 {
+				writeJSON(w, 499, map[string]string{"cancelado": "true"})
+				return
+			}
+			writeJSON(w, http.StatusBadGateway, map[string]string{"erro": err.Error()})
+			return
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"erro": err.Error()})
+			return
+		}
+		if len(raw) == 0 || len(raw) > 2<<20 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"erro": "arquivo vazio ou >2MB"})
+			return
+		}
+		mime := http.DetectContentType(raw)
+		if !strings.HasPrefix(mime, "image/") {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"erro": "arquivo não é imagem"})
+			return
+		}
+		w.Header().Set("Content-Type", mime)
+		w.Header().Set("X-Avatar-Name", filepath.Base(path))
+		_, _ = w.Write(raw)
 	})
 
 	// GET/POST /api/avatar-frame — último enquadramento da foto de
