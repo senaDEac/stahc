@@ -576,6 +576,7 @@ func (s *Server) addPeer(p *pb.PeerInfo) {
 			old.Alias = p.Alias
 		}
 		old.Psm = p.Psm
+		old.Status = p.Status
 		s.mu.Unlock()
 		// Endpoint aprendido tardiamente (ex.: seed que antes não
 		// reportava): sem AddPeer a rota existe mas o túnel WG nunca
@@ -640,8 +641,9 @@ func (s *Server) LoadProfile() {
 		return
 	}
 	var prof struct {
-		Alias string `json:"alias"`
-		Psm   string `json:"psm"`
+		Alias  string `json:"alias"`
+		Psm    string `json:"psm"`
+		Status string `json:"status"`
 	}
 	if json.Unmarshal(raw, &prof) != nil {
 		return
@@ -651,27 +653,28 @@ func (s *Server) LoadProfile() {
 	if s.self != nil {
 		s.self.Alias = prof.Alias
 		s.self.Psm = prof.Psm
+		s.self.Status = prof.Status
 	}
 }
 
-// Profile devolve alias/psm atuais de self.
-func (s *Server) Profile() (alias, psm string) {
+// Profile devolve alias/psm/status atuais de self.
+func (s *Server) Profile() (alias, psm, status string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.self != nil {
-		return s.self.Alias, s.self.Psm
+		return s.self.Alias, s.self.Psm, s.self.Status
 	}
-	return "", ""
+	return "", "", ""
 }
 
 // SetProfile grava alias.json e atualiza self; dispara um PRESENCE
 // imediato para propagar a mudança sem esperar o próximo heartbeat.
-func (s *Server) SetProfile(alias, psm string) error {
+func (s *Server) SetProfile(alias, psm, status string) error {
 	p := s.profilePath()
 	if p == "" {
 		return fmt.Errorf("storeDir não configurado")
 	}
-	raw, err := json.MarshalIndent(map[string]string{"alias": alias, "psm": psm}, "", "  ")
+	raw, err := json.MarshalIndent(map[string]string{"alias": alias, "psm": psm, "status": status}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -682,6 +685,7 @@ func (s *Server) SetProfile(alias, psm string) error {
 	if s.self != nil {
 		s.self.Alias = alias
 		s.self.Psm = psm
+		s.self.Status = status
 	}
 	s.mu.Unlock()
 	go s.sendPresenceAll()

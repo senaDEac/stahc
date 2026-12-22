@@ -165,6 +165,7 @@ type contactJSON struct {
 	IP     string `json:"ip"`
 	Name   string `json:"name"`
 	Psm    string `json:"psm,omitempty"`
+	Status string `json:"status,omitempty"`
 	Online bool   `json:"online"`
 }
 
@@ -172,6 +173,7 @@ type stateJSON struct {
 	MyIP     string        `json:"my_ip"`
 	MyName   string        `json:"my_name,omitempty"`
 	MyPsm    string        `json:"my_psm,omitempty"`
+	MyStatus string        `json:"my_status,omitempty"`
 	Contacts []contactJSON `json:"contacts"`
 	Groups   []string      `json:"groups"`
 }
@@ -297,62 +299,68 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		for _, e := range raw {
 			ip := contactIP(e)
 			name := contactName(e)
-			var psm string
-			// alias/psm propagados via heartbeat têm precedência
+			var psm, status string
+			// alias/psm/status propagados via heartbeat têm precedência
 			// sobre o alias local do contacts.json.
 			if p := peerByIP[ip]; p != nil {
 				if p.Alias != "" {
 					name = p.Alias
 				}
 				psm = p.Psm
+				status = p.Status
 			}
 			if name == "" {
 				name = displayIP(ip)
 			}
-			contacts = append(contacts, contactJSON{IP: ip, Name: name, Psm: psm, Online: presence[ip]})
+			contacts = append(contacts, contactJSON{IP: ip, Name: name, Psm: psm, Status: status, Online: presence[ip]})
 		}
 		sort.Slice(contacts, func(i, j int) bool {
 			return strings.ToLower(contacts[i].Name) < strings.ToLower(contacts[j].Name)
 		})
 		groups := srv.Groups()
 		sort.Strings(groups)
-		myAlias, myPsm := srv.Profile()
+		myAlias, myPsm, myStatus := srv.Profile()
 		writeJSON(w, http.StatusOK, stateJSON{
 			MyIP:     myIP,
 			MyName:   myAlias,
 			MyPsm:    myPsm,
+			MyStatus: myStatus,
 			Contacts: contacts,
 			Groups:   groups,
 		})
 	})
 
-	// POST /api/profile {name?, psm?} — atualiza o perfil do membro
-	// (alias.json) e propaga alias/psm aos peers via PRESENCE.
+	// POST /api/profile {name?, psm?, status?} — atualiza o perfil do
+	// membro (alias.json) e propaga aos peers via PRESENCE.
 	mux.HandleFunc("/api/profile", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
 		var req struct {
-			Name *string `json:"name"`
-			Psm  *string `json:"psm"`
+			Name   *string `json:"name"`
+			Psm    *string `json:"psm"`
+			Status *string `json:"status"`
 		}
 		if err := readJSON(r, &req); err != nil {
 			badRequest(w, "json inválido")
 			return
 		}
-		alias, psm := srv.Profile()
+		alias, psm, status := srv.Profile()
 		if req.Name != nil {
 			alias = strings.TrimSpace(*req.Name)
 		}
 		if req.Psm != nil {
 			psm = strings.TrimSpace(*req.Psm)
 		}
-		if err := srv.SetProfile(alias, psm); err != nil {
+		if req.Status != nil {
+			status = strings.TrimSpace(*req.Status)
+		}
+		if err := srv.SetProfile(alias, psm, status); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"erro": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"ok": "true", "name": alias, "psm": psm})
+		writeJSON(w, http.StatusOK, map[string]string{"ok": "true", "name": alias, "psm": psm, "status": status})
 	})
 
 	mux.HandleFunc("/api/history", func(w http.ResponseWriter, r *http.Request) {

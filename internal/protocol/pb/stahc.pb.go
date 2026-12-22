@@ -505,6 +505,7 @@ type PeerInfo struct {
 	IdPubkey      string                 `protobuf:"bytes,4,opt,name=id_pubkey,json=idPubkey,proto3" json:"id_pubkey,omitempty"` // chave pública Ed25519 do membro (assina BLOCK_NOTICE etc.)
 	Alias         string                 `protobuf:"bytes,5,opt,name=alias,proto3" json:"alias,omitempty"`                       // apelido de exibição do membro (editável, propagado via heartbeat)
 	Psm           string                 `protobuf:"bytes,6,opt,name=psm,proto3" json:"psm,omitempty"`                           // recado pessoal do membro (editável, propagado via heartbeat)
+	Status        string                 `protobuf:"bytes,7,opt,name=status,proto3" json:"status,omitempty"`                     // status de presença do membro (Disponível/Ocupado/Ausente/Invisível)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -577,6 +578,13 @@ func (x *PeerInfo) GetAlias() string {
 func (x *PeerInfo) GetPsm() string {
 	if x != nil {
 		return x.Psm
+	}
+	return ""
+}
+
+func (x *PeerInfo) GetStatus() string {
+	if x != nil {
+		return x.Status
 	}
 	return ""
 }
@@ -1804,14 +1812,15 @@ const file_proto_stahc_proto_rawDesc = "" +
 	"\aconvite\x18\x05 \x01(\tR\aconvite\x12\x1b\n" +
 	"\twg_pubkey\x18\x06 \x01(\tR\bwgPubkey\x12\x1f\n" +
 	"\vwg_endpoint\x18\a \x01(\tR\n" +
-	"wgEndpoint\"\xa1\x01\n" +
+	"wgEndpoint\"\xb9\x01\n" +
 	"\bPeerInfo\x12\x1b\n" +
 	"\twg_pubkey\x18\x01 \x01(\tR\bwgPubkey\x12\x1a\n" +
 	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x17\n" +
 	"\aip_fixo\x18\x03 \x01(\tR\x06ipFixo\x12\x1b\n" +
 	"\tid_pubkey\x18\x04 \x01(\tR\bidPubkey\x12\x14\n" +
 	"\x05alias\x18\x05 \x01(\tR\x05alias\x12\x10\n" +
-	"\x03psm\x18\x06 \x01(\tR\x03psm\"\xa2\x01\n" +
+	"\x03psm\x18\x06 \x01(\tR\x03psm\x12\x16\n" +
+	"\x06status\x18\a \x01(\tR\x06status\"\xa2\x01\n" +
 	"\x0eRedeemResponse\x12\x17\n" +
 	"\aip_fixo\x18\x01 \x01(\tR\x06ipFixo\x12)\n" +
 	"\x10config_wireguard\x18\x02 \x01(\fR\x0fconfigWireguard\x12%\n" +

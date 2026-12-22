@@ -223,11 +223,11 @@ Documentado em 18/dez/2026 após depurar a assimetria "vine verde, uno vermelho"
 
 ## Perfil do membro (nome + recado)
 
-Nome de exibição e recado pessoal (PSM) são **propagados pela malha** — todos os contatos veem o nome e o comentário (itálico, após o nome na lista) do outro.
+Nome de exibição, recado pessoal (PSM) e status (Disponível/Ocupado/Ausente/Invisível) são **propagados pela malha** — todos os contatos veem nome, comentário (itálico, após o nome na lista) e ícone de status do outro.
 
-- **Persistência**: `alias.json` no storeDir do nó (`/root/.config/stahc/` — o nó roda como root): `{"alias": "...", "psm": "..."}`.
-- **Protocolo**: `PeerInfo.alias` (campo 5) e `PeerInfo.psm` (campo 6) viajam dentro de PRESENCE e PEER_EXCHANGE a cada heartbeat (~15s). `mesh.Server.LoadProfile()` carrega no boot; `SetProfile()` grava + dispara PRESENCE imediato.
-- **Edição**: inline na janela de contatos (`contenteditable`; Enter/blur salva, Esc cancela) → `POST /api/profile {name?, psm?}` — campos independentes, fazem merge.
+- **Persistência**: `alias.json` no storeDir do nó (`/root/.config/stahc/` — o nó roda como root): `{"alias": "...", "psm": "...", "status": "..."}`.
+- **Protocolo**: `PeerInfo.alias` (5), `PeerInfo.psm` (6) e `PeerInfo.status` (7) viajam dentro de PRESENCE e PEER_EXCHANGE a cada heartbeat (~15s). `mesh.Server.LoadProfile()` carrega no boot; `SetProfile()` grava + dispara PRESENCE imediato.
+- **Edição**: nome e recado inline na janela de contatos (`contenteditable`; Enter/blur salva, Esc cancela); status pelo dropdown → todos via `POST /api/profile {name?, psm?, status?}` — campos independentes, fazem merge.
 - **Precedência no `/api/state`**: alias propagado (`PeerInfo.alias`) > alias local do `contacts.json` > ip_fixo. O `psm` só existe via propagação (não há alias local de recado).
 - **CLI**: `stahc alias -set X` grava `alias.json` mas **não notifica o nó em execução** — propaga só no próximo boot ou via `/api/profile`.
 - **Regenerar pb.go**: `protoc -I. --plugin=protoc-gen-go=$HOME/go/bin/protoc-gen-go --go_out=/tmp/pbgen --go_opt=paths=source_relative proto/stahc.proto` e copiar `proto/stahc.pb.go` para `internal/protocol/pb/` (toolchain reproduz byte-a-byte).

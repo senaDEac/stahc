@@ -43,11 +43,14 @@ function contactRowHTML(c) {
   const icon = c.online ? 'avatar-online' : 'avatar-offline';
   const tag = c.online ? '' : '<span class="contact-status-tag"> (Offline)</span>';
   const psm = c.psm ? `<span class="contact-psm"> ${esc(c.psm)}</span>` : '';
-  const search = `${c.name} ${c.psm || ''} ${c.ip}`.toLowerCase();
+  const stIcon = c.status && STATUS_ICONS[c.status]
+    ? `<img class="contact-status-ic" src="${ICONS}${STATUS_ICONS[c.status]}.svg" width="12" height="12" alt="${esc(c.status)}" title="${esc(c.status)}">`
+    : '';
+  const search = `${c.name} ${c.psm || ''} ${c.status || ''} ${c.ip}`.toLowerCase();
   return `<div class="contact-row" data-with="${esc(c.ip)}" data-search="${esc(search)}">
     ${avatar(icon)}
     <div class="contact-text">
-      <span class="contact-name">${esc(c.name)}</span>${psm}${tag}
+      <span class="contact-name">${esc(c.name)}</span>${stIcon}${psm}${tag}
       <span class="contact-msg"> ${esc(shortIP(c.ip))}</span>
     </div>
   </div>`;
@@ -159,12 +162,14 @@ async function loadState() {
     state.me = st.my_ip;
     state.myName = st.my_name || '';
     state.myPsm = st.my_psm || '';
+    state.myStatus = st.my_status || '';
     state.contacts = st.contacts || [];
     state.groups = st.groups || [];
     const nameEl = $('#me-name');
     if (document.activeElement !== nameEl) nameEl.textContent = state.myName || shortIP(state.me);
     const psmEl = $('#me-psm-text');
     if (psmEl && state.myPsm && document.activeElement !== psmEl) psmEl.textContent = state.myPsm;
+    if (state.myStatus && STATUS_ICONS[state.myStatus]) applyStatus(state.myStatus);
     renderList();
   } catch (e) { console.error('state', e); }
 }
@@ -215,16 +220,21 @@ const STATUS_ICONS = {
   'Ausente': 'status-away',
   'Invisível': 'status-invisible',
 };
-function setStatus(label) {
+function applyStatus(label) {
   $('#currentStatusLabel').textContent = label;
   $('#currentStatusIcon').src = ICONS + STATUS_ICONS[label] + '.svg';
+}
+function setStatus(label) {
+  if (!STATUS_ICONS[label]) return;
+  applyStatus(label);
   try { localStorage.setItem('stahc-status', label); } catch (e) {}
+  post('/api/profile', { status: label }).catch((e) => alert('falha ao salvar status: ' + e.message));
 }
 (function initStatus() {
   let saved = 'Disponível';
   try { saved = localStorage.getItem('stahc-status') || saved; } catch (e) {}
   if (!STATUS_ICONS[saved]) saved = 'Disponível';
-  setStatus(saved);
+  applyStatus(saved);
 
   const btn = $('#statusDropdownBtn');
   const menu = $('#statusMenu');
