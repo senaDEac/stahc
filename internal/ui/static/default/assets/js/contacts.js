@@ -1,6 +1,6 @@
 const $ = (s) => document.querySelector(s);
 
-const state = { me: null, myName: '', contacts: [], groups: [], panes: {} };
+const state = { me: null, myName: '', contacts: [], groups: [] };
 const collapsed = new Set();
 
 const esc = (s) =>
@@ -71,18 +71,6 @@ function groupRowHTML(name) {
   </div>`;
 }
 
-function paneRowHTML(withV, title) {
-  const search = `${title || ''} ${withV}`.toLowerCase();
-  return `<div class="contact-row" data-with="${esc(withV)}" data-search="${esc(search)}">
-    ${avatar('avatar-online')}
-    <div class="contact-text">
-      <span class="contact-name">${esc(title || withV)}</span>
-      <span class="contact-msg"> chat aberto</span>
-      <button class="mini-close" data-close="${esc(withV)}" type="button" title="Fechar chat">×</button>
-    </div>
-  </div>`;
-}
-
 function renderList() {
   const online = state.contacts.filter((c) => c.online).length;
   let html = '';
@@ -93,15 +81,6 @@ function renderList() {
 
   for (const g of state.groups) {
     html += sectionHTML('g:' + g, g, null, groupRowHTML(g));
-  }
-
-  const paneIds = Object.keys(state.panes).filter((k) => k.startsWith('chat:'));
-  if (paneIds.length) {
-    const items = paneIds.map((id) => {
-      const p = state.panes[id];
-      return paneRowHTML(id.slice(5), p.title);
-    }).join('');
-    html += sectionHTML('o:chats', 'Chats abertos', paneIds.length, items);
   }
 
   $('#contactListContainer').innerHTML = html;
@@ -130,17 +109,10 @@ function bindItems() {
     };
   });
   box.querySelectorAll('.contact-row').forEach((el) => {
-    el.onclick = (e) => {
-      if (e.target.closest('.mini-close')) return;
+    el.onclick = () => {
       box.querySelectorAll('.contact-row').forEach((r) => r.classList.remove('selected'));
       el.classList.add('selected');
       openChat(el.dataset.with);
-    };
-  });
-  box.querySelectorAll('.mini-close').forEach((b) => {
-    b.onclick = (e) => {
-      e.stopPropagation();
-      closeChat(b.dataset.close);
     };
   });
 }
@@ -178,22 +150,8 @@ async function loadState() {
   } catch (e) { console.error('state', e); }
 }
 
-async function loadPanes() {
-  try {
-    const p = await api('/api/ui/panes');
-    state.panes = p.panes || {};
-    renderList();
-  } catch (e) { console.error('panes', e); }
-}
-
 function openChat(withV) {
   post('/api/ui/open', { with: withV }).catch((e) => alert('falha ao abrir chat: ' + e.message));
-  setTimeout(loadPanes, 600);
-}
-
-function closeChat(withV) {
-  post('/api/ui/close', { with: withV }).catch((e) => alert('falha ao fechar chat: ' + e.message));
-  setTimeout(loadPanes, 600);
 }
 
 async function addContact() {
@@ -752,9 +710,7 @@ $('#contactSearchInput').addEventListener('input', applyFilter);
 $('#searchBtn').onclick = () => $('#contactSearchInput').focus();
 
 loadState();
-loadPanes();
 setInterval(loadState, 5000);
-setInterval(loadPanes, 4000);
 
 /* ===== recolher/expandir coluna de abas ===== */
 (function initRailToggle() {
