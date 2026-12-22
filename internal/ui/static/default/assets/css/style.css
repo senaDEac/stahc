@@ -305,7 +305,6 @@ body {
     rgba(241, 248, 255, 0.92) 100%
   );
   border-bottom: 1px solid #b6cde2;
-  border: 2px solid green;
   gap: 12px;
 }
 
@@ -615,7 +614,6 @@ body {
   display: flex;
   flex-direction: column;
   background: #ffffff;
-  border: 2px solid red;
   overflow: hidden;
 }
 
@@ -921,7 +919,6 @@ body.contacts-ui .wlm-menubar {
   border-radius: 4px;
   margin: 2px 2px 0 2px;
   padding: 4px 8px 5px 8px;
-  border: 2px solid orange;
 }
 
 /* menubar na mesma largura do corpo (sem margens laterais) */
@@ -970,7 +967,6 @@ body.contacts-ui .wlm-body {
   flex: 1;
   height: auto;
   min-height: 0;
-  border: 2px solid yellow;
   margin-bottom: 8px;
 }
 
