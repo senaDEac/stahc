@@ -270,6 +270,31 @@ grep -q 'aliasedExists' internal/blocks/blocks.go \
   && ok "sem auto-add de remetente (contatos só explícitos)" \
   || bad "server.go voltou a auto-adicionar remetente como contato"
 
+# ---------- 7b. Rail de abas e rodapé (UI contatos) ----------
+hdr "rail de abas, busca e rodapé"
+H=internal/ui/static/default/contacts.html
+J=internal/ui/static/default/assets/js/contacts.js
+C=internal/ui/static/default/assets/css/style.css
+# sem caixa Recados e sem rodapé separado — busca dentro do pane
+grep -q 'pane-search' "$H" && ! grep -q 'wlm-footer\|recados-box' "$H" \
+  && ok "busca dentro da caixa de usuários; sem Recados/rodapé" \
+  || bad "contacts.html: pane-search ausente ou Recados/rodapé voltou"
+# rail retrátil: nasce fechada e tem o toggle «/»
+grep -q 'railToggle' "$J" && grep -q "classList.add('collapsed')" "$J" \
+  && grep -q '\.collapsed' "$C" \
+  && ok "coluna de abas retrátil e nasce fechada" \
+  || bad "railToggle/collapsed ausente — coluna não retrai ou nasce aberta"
+# ícones: 5 slots, todos cinza (-off), sem xbox duplicado
+off=$(grep -c 'tab-.*-off\.svg' "$H" || true)
+slots=$(grep -c 'class="tab-slot"' "$H" || true)
+[ "$off" = "5" ] && [ "$slots" = "5" ] \
+  && ok "5 ícones cinza (-off) na rail, sem duplicado" \
+  || bad "rail: off=$off slots=$slots (esperado 5/5)"
+# caixa de usuários elástica: inner-frame é flex coluna
+grep -A5 'contacts-ui .wlm-inner-frame' "$C" | grep -q 'flex-direction: column' \
+  && ok "caixa de usuários elástica (inner-frame flex)" \
+  || bad "wlm-inner-frame sem flex column — lista não acompanha a janela"
+
 # ---------- 8. Overlay WireGuard carrega dados (não só handshake) ----------
 # ip_fixo dos peers só é alcançável DENTRO do túnel WG stahc —
 # ping ok prova que pacotes IP atravessam o TUN nos dois sentidos.
