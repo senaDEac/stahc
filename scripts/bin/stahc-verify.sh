@@ -209,6 +209,26 @@ print("vine->uno:%s uno->vine:%s" % (sees(v,u), sees(u,v)))
     *vine-\>uno:True*uno-\>vine:True*|*"vine->uno:True uno->vine:True"*) ok "presença verde nos dois sentidos" ;;
     *) bad "presença assimétrica: $pres (um lado vê o outro vermelho)" ;;
   esac
+
+  # perfil propagado: my_name preenchido nos dois lados e o contato
+  # do peer exibindo o alias recebido via PRESENCE (PeerInfo.alias)
+  prof=$(python3 -c '
+import json, sys
+v = json.loads(sys.argv[1]); u = json.loads(sys.argv[2])
+def peer_name(me, other_ip):
+    for c in me.get("contacts", []):
+        if c.get("ip") == other_ip:
+            return c.get("name") or ""
+    return ""
+vn = peer_name(v, u["my_ip"]); un = peer_name(u, v["my_ip"])
+ok = bool(v.get("my_name")) and bool(u.get("my_name")) and bool(vn) and bool(un)
+print("my_name:%s/%s peer-name:%s/%s" % (v.get("my_name"), u.get("my_name"), vn, un))
+sys.exit(0 if ok else 1)
+' "$vstate" "$ustate") && prof_rc=0 || prof_rc=$?
+  echo "  $prof"
+  [ "$prof_rc" = "0" ] \
+    && ok "perfil propagado (my_name + alias do peer via PRESENCE)" \
+    || bad "perfil não propagado: $prof"
 fi
 
 # ---------- 8. Overlay WireGuard carrega dados (não só handshake) ----------

@@ -195,6 +195,7 @@ O verify (`scripts/bin/stahc-verify.sh`) valida (exit ≠ 0 se houver falha):
 - **uno** (via ssh): idem para `stahc-uno seed` e `127.0.0.1:38305`;
 - **persistência de janelas**: `shell.py` tem o restore (`geom.get`+`win.resize`) e o `shell.geom.json` das duas máquinas tem `[x,y,w,h]` (ou +flag) por pane — posição e tamanho persistem entre sessões; valores fora de faixa ou abaixo de 200×200 reprovam;
 - **presença bidirecional**: `/api/state` dos dois lados deve mostrar o `my_ip` do outro como contato `online:true` — presença é heartbeat TCP `ip_fixo:7777`; se um lado vê o outro vermelho, a malha está assimétrica (ver seção "Presença/malha" abaixo);
+- **perfil propagado**: `/api/state` dos dois lados com `my_name` preenchido (lido de `alias.json` → `PeerInfo.alias` no PRESENCE) e o contato do peer exibindo o alias recebido — se o nome não aparece no outro lado, o heartbeat não está levando o perfil;
 - **overlay WG com dados**: `ping -6` no ip_fixo do peer nos dois sentidos (só roteável via `stahc*`) + ip rule `-> main` para ip_fixo em range tailscale — presença verde sozinha não prova WG (o fallback tailscale a mascara);
 - **launch script sem drift**: `uno-launch-stahc.sh` do repo == cópia em `/mnt/usuarios/Dados/projetos/scripts/bin/` (md5) — a cópia local é a que realmente executa;
 - **encerramento do app**: `shell.py` tem `on_delete_contacts`+`contacts_suppressed` (diálogo Sair/Segundo plano) e `webui.go` tem `"/api/quit"` — sem teste vivo (POST mataria o nó); o ciclo quit→offline foi validado manualmente (nó morre → outro lado fica vermelho em ~45s).
@@ -219,6 +220,17 @@ Documentado em 18/dez/2026 após depurar a assimetria "vine verde, uno vermelho"
 - **Fallback de malha via Tailscale**: cada nó abre listeners extras de malha nos IPs do `tailscale0` (`malha também ouvindo em ... (tailscale)`) e `dialPeer`/`peerAddrs` tentam `ip_fixo:7777` e depois `endpoint-host:7777`. Hoje é **dormante** — o caminho primário `ip_fixo:7777` já vai pelo WG; o fallback só entra se o túnel cair. Tráfego nesses listeners chega criptografado pelo tailscale.
 - **Overlay WG funciona (18/dez/2026)**: ping/TCP entre ip_fixo nos dois sentidos confirmado (`stahc-verify.sh` seção 8 checa isso — presença verde sozinha não basta, o fallback a mascara). Peers antigos/stale no state (`fd00:57ac::1`, `::103`, `::106`, `::107`, `fd7a:...3300-3305`) geram retries de handshake eternos — barulho inofensivo, candidatos a limpeza.
 - **Shells órfãos**: `startShell` agora dá `pkill -f 'python3 /tmp/stahc-shell-'` antes de subir — shell de nó morto reconectava na API do nó novo e abria janelas em dobro.
+
+## Perfil do membro (nome + recado)
+
+Nome de exibição e recado pessoal (PSM) são **propagados pela malha** — todos os contatos veem o nome e o comentário (itálico, após o nome na lista) do outro.
+
+- **Persistência**: `alias.json` no storeDir do nó (`/root/.config/stahc/` — o nó roda como root): `{"alias": "...", "psm": "..."}`.
+- **Protocolo**: `PeerInfo.alias` (campo 5) e `PeerInfo.psm` (campo 6) viajam dentro de PRESENCE e PEER_EXCHANGE a cada heartbeat (~15s). `mesh.Server.LoadProfile()` carrega no boot; `SetProfile()` grava + dispara PRESENCE imediato.
+- **Edição**: inline na janela de contatos (`contenteditable`; Enter/blur salva, Esc cancela) → `POST /api/profile {name?, psm?}` — campos independentes, fazem merge.
+- **Precedência no `/api/state`**: alias propagado (`PeerInfo.alias`) > alias local do `contacts.json` > ip_fixo. O `psm` só existe via propagação (não há alias local de recado).
+- **CLI**: `stahc alias -set X` grava `alias.json` mas **não notifica o nó em execução** — propaga só no próximo boot ou via `/api/profile`.
+- **Regenerar pb.go**: `protoc -I. --plugin=protoc-gen-go=$HOME/go/bin/protoc-gen-go --go_out=/tmp/pbgen --go_opt=paths=source_relative proto/stahc.proto` e copiar `proto/stahc.pb.go` para `internal/protocol/pb/` (toolchain reproduz byte-a-byte).
 
 ## Nós stahc (TUN) — coordenação obrigatória
 
