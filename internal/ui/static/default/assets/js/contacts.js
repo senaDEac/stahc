@@ -52,12 +52,8 @@ function contactRowHTML(c) {
   const tag = c.online ? '' : '<span class="contact-status-tag"> (Offline)</span>';
   const psm = c.psm ? `<span class="contact-psm"> ${esc(c.psm)}</span>` : '';
   const search = `${c.name} ${c.psm || ''} ${c.status || ''} ${c.ip}`.toLowerCase();
-  // foto propagada pelo peer substitui o boneco de status
-  const av = c.avatar
-    ? `<div class="contact-icon-wrap"><img src="/api/peer-avatar?ip=${encodeURIComponent(c.ip)}" onerror="this.onerror=null;this.src='${ICONS}${icon}.svg'" width="18" height="18" alt=""></div>`
-    : avatar(icon);
   return `<div class="contact-row" data-with="${esc(c.ip)}" data-search="${esc(search)}">
-    ${av}
+    ${avatar(icon)}
     <div class="contact-text">
       <span class="contact-name">${esc(c.name)}</span>${psm}${tag}
       <span class="contact-msg"> ${esc(shortIP(c.ip))}</span>
