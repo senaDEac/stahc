@@ -541,9 +541,8 @@ func (s *Server) handleConn(c *protocol.Conn) {
 				if s.messageHook != nil {
 					s.messageHook(ChatEvent{De: m.De, Para: m.Para, Texto: m.Texto})
 				}
-				if m.De != "" {
-					s.AddContact(m.De) // remetente vira contato (modelo MSN)
-				}
+				// sem auto-add: a lista de contatos só tem entradas
+				// que o próprio usuário criou (via /api/contact ou CLI)
 			}
 		}
 	}
@@ -1776,7 +1775,8 @@ func (s *Server) Contacts() []string {
 	return s.contacts.All()
 }
 
-// AddContact registra um contato (auto-add em MSG_1TO1 recebido e CLI).
+// AddContact registra um contato (CLI e /api/contact — explícito;
+// mensagens recebidas NÃO auto-adicionam).
 func (s *Server) AddContact(ip string) {
 	if s.contacts != nil {
 		_ = s.contacts.Add(ip)
