@@ -246,6 +246,13 @@ Nome de exibição, recado pessoal (PSM) e status (Disponível/Ocupado/Ausente/I
 - `registerToasts` (internal/ui/toast.go) abre `/toast.html` com **id único por evento** (`toast:online:<ip>:<seq>`) — cada retorno empilha um card novo e toca uh-oh, sem cooldown e sem dedup por pane aberto (os dois comeram retornos repetidos; corrigido).
 - Só dispara para ip da agenda local (`isContact`) — peers da malha que não são contatos não avisam.
 
+## Janela de contatos — layout (estado em 22/dez/2026)
+
+- **Rail de abas retrátil**: `.left-tabs-rail` recolhe de 46px→18px com `cubic-bezier(0.22,0.9,0.32,1)` (arranque rápido, parada lenta); botão `«`/`»` (`#railToggle`, `.rail-toggle` como alça na borda direita, centrada na vertical). **Nasce sempre fechada** (`initRailToggle` faz `classList.add('collapsed')` no load — não persiste entre sessões).
+- **Ícones em cinza**: os 5 slots usam `tab-*-off.svg` (duplicatas geradas dos originais com cores mapeadas p/ escala de cinza por luminância). Os coloridos (`tab-*.svg`) ficam no repo para quando as abas forem implementadas — hoje são decorativos/desabilitados.
+- **Sem caixa Recados**: removida da UI (o endpoint `/api/recado` continua no servidor, sem uso). A busca (`#contactSearchInput`) fica **dentro do pane de contatos** (`.pane-search` no fim de `.contacts-pane`) — não existe mais `.wlm-footer`.
+- **Lista elástica**: `.wlm-inner-frame` é `display:flex; flex-direction:column` no `contacts-ui` — sem isso o `flex:1` do `.wlm-body` não esticava e a caixa não acompanhava o resize da janela. `.contact-list-scroll` (`flex:1`) + `.pane-search` (`flex:none`) fazem a lista encostar no fundo.
+
 ## Contatos (agenda local — contacts.json)
 
 - **Formato**: `{"ips": ["alias|ip_fixo", "ip_fixo"]}` no storeDir. `contactIP()` extrai o ip após o último `|`.
