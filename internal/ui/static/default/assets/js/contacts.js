@@ -297,7 +297,89 @@ function bindInlineEdit(el, field, emptyText) {
 bindInlineEdit($('#me-name'), 'name');
 bindInlineEdit($('#me-psm-text'), 'psm', 'online na malha stahc');
 
-/* ===== foto de perfil (clique no avatar → escolher imagem) ===== */
+/* ===== foto de perfil (clique → escolher → zoom/arraste → salvar) ===== */
+function openAvatarEditor(file, onSave) {
+  const V = 200;          // viewport do editor
+  const OUT = 256;        // resolução final enviada ao servidor
+  const img = new Image();
+  const objUrl = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(objUrl);
+    const base = Math.max(V / img.width, V / img.height);
+    let zoom = 1, ox = 0, oy = 0;
+    const dims = () => ({ w: img.width * base * zoom, h: img.height * base * zoom });
+    const clamp = () => {
+      const { w, h } = dims();
+      ox = Math.min(0, Math.max(V - w, ox));
+      oy = Math.min(0, Math.max(V - h, oy));
+    };
+    const { w: w0, h: h0 } = dims();
+    ox = (V - w0) / 2; oy = (V - h0) / 2;
+
+    // --- UI ---
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;border:1px solid #8e8f8f;border-radius:6px;padding:12px;box-shadow:0 4px 18px rgba(0,0,0,.35)';
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = V;
+    cv.style.cssText = 'display:block;border:1px solid #bbb;border-radius:4px;cursor:grab;background:#eee;touch-action:none';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:10px';
+    const zoomLbl = document.createElement('span');
+    zoomLbl.textContent = 'Zoom';
+    const slider = document.createElement('input');
+    slider.type = 'range'; slider.min = '1'; slider.max = '4'; slider.step = '0.05'; slider.value = '1';
+    slider.style.flex = '1';
+
+    const ctx = cv.getContext('2d');
+    const draw = () => {
+      const { w, h } = dims();
+      ctx.clearRect(0, 0, V, V);
+      ctx.drawImage(img, ox, oy, w, h);
+    };
+    const close = () => ov.remove();
+    const save = () => {
+      const out = document.createElement('canvas');
+      out.width = out.height = OUT;
+      const f = OUT / V;
+      const { w, h } = dims();
+      out.getContext('2d').drawImage(img, ox * f, oy * f, w * f, h * f);
+      out.toBlob((blob) => { close(); if (blob) onSave(blob); }, 'image/png');
+    };
+
+    const btns = document.createElement('div');
+    btns.style.cssText = 'display:flex;gap:6px;margin-top:10px;justify-content:flex-end';
+    const mkBtn = (txt, fn) => {
+      const b = document.createElement('button');
+      b.textContent = txt; b.type = 'button';
+      b.style.cssText = 'padding:4px 14px;cursor:pointer';
+      b.onclick = fn; return b;
+    };
+    box.appendChild(cv); box.appendChild(row); btns.appendChild(mkBtn('Cancelar', close));
+    btns.appendChild(mkBtn('Salvar', save)); box.appendChild(btns);
+    row.appendChild(zoomLbl); row.appendChild(slider);
+    ov.appendChild(box); document.body.appendChild(ov);
+
+    slider.oninput = () => {
+      const nz = parseFloat(slider.value);
+      // mantém o centro da imagem parado ao zoomar
+      const cx = (V / 2 - ox) / dims().w, cy = (V / 2 - oy) / dims().h;
+      zoom = nz;
+      const { w, h } = dims();
+      ox = V / 2 - cx * w; oy = V / 2 - cy * h;
+      clamp(); draw();
+    };
+    let drag = null;
+    cv.onpointerdown = (e) => { drag = { x: e.clientX - ox, y: e.clientY - oy }; cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = (e) => { if (!drag) return; ox = e.clientX - drag.x; oy = e.clientY - drag.y; clamp(); draw(); };
+    cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+    draw();
+  };
+  img.onerror = () => URL.revokeObjectURL(objUrl);
+  img.src = objUrl;
+}
+
 (function initAvatar() {
   const img = $('#me-avatar');
   if (!img) return;
@@ -308,17 +390,19 @@ bindInlineEdit($('#me-psm-text'), 'psm', 'online na malha stahc');
   document.body.appendChild(input);
   img.style.cursor = 'pointer';
   img.onclick = () => input.click();
-  input.onchange = async () => {
+  input.onchange = () => {
     const f = input.files && input.files[0];
     input.value = '';
     if (!f) return;
-    try {
-      const res = await fetch('/api/avatar', { method: 'POST', body: f });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      img.src = '/api/avatar?v=' + Date.now();
-    } catch (e) {
-      alert('falha ao enviar foto: ' + e.message);
-    }
+    openAvatarEditor(f, async (blob) => {
+      try {
+        const res = await fetch('/api/avatar', { method: 'POST', body: blob });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        img.src = '/api/avatar?v=' + Date.now();
+      } catch (e) {
+        alert('falha ao enviar foto: ' + e.message);
+      }
+    });
   };
 })();
 
