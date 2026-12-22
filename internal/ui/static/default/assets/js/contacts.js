@@ -595,23 +595,6 @@ function openImagePicker(onFile) {
   navigate('');
 }
 
-/* ===== recados (local, persistido no servidor) ===== */
-(function initRecados() {
-  const box = $('#recados');
-  let timer = null;
-  const save = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      fetch('/api/recado', { method: 'POST', body: box.value }).catch(() => {});
-    }, 400);
-  };
-  fetch('/api/recado')
-    .then((r) => (r.ok ? r.text() : ''))
-    .then((t) => { box.value = t; })
-    .catch(() => {});
-  box.addEventListener('input', save);
-})();
-
 /* ===== colapso da barra Amigos ===== */
 (function initFriendsToggle() {
   const body = $('.wlm-body');
