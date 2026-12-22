@@ -247,6 +247,14 @@ Nome de exibição, recado pessoal (PSM) e status (Disponível/Ocupado/Ausente/I
 - `registerToasts` (internal/ui/toast.go) abre `/toast.html` com **id único por evento** (`toast:online:<ip>:<seq>`) — cada retorno empilha um card novo e toca uh-oh, sem cooldown e sem dedup por pane aberto (os dois comeram retornos repetidos; corrigido).
 - Só dispara para ip da agenda local (`isContact`) — peers da malha que não são contatos não avisam.
 
+## Contatos (agenda local — contacts.json)
+
+- **Formato**: `{"ips": ["alias|ip_fixo", "ip_fixo"]}` no storeDir. `contactIP()` extrai o ip após o último `|`.
+- **SEM auto-add**: mensagem recebida de desconhecido **não** vira contato (o `s.AddContact(m.De)` foi removido — era a fonte de "usuários fantasmas"). A lista só tem entradas criadas pelo usuário: botão "Adicionar contato" (`POST /api/contact`) ou `stahc contact`.
+- **Dedupe por ip_fixo**: `blocks.List.Add()` remove entradas antigas do mesmo ip antes de inserir — `"alias|ip"` substitui `"ip"` puro, e ip puro **não** rebaixa entrada com alias. Antes disso, `"Mãe|ip"` + `"ip"` coexistiam e a UI mostrava o contato duplicado.
+- **UI**: a linha do contato mostra só nome + comentário (itálico) + tag `(Offline)` — o ip **não** é exibido (o `contact-msg` com `::2` foi removido; o ip segue no `data-search` para a busca funcionar).
+- **Fantasma de si mesmo**: contato apontando para o próprio `my_ip` fica sempre offline — foi o caso do "Mãinha" no uno (`fd00:57ac::2` = o próprio seed). Removido em 22/dez/2026 junto com `::103`/`::106` (membros antigos que não existem mais).
+
 ## Nós stahc (TUN) — coordenação obrigatória
 
 Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir nós stahc em paralelo com atividade no outro lado** — dois lados reiniciando juntos causaram iface TUN morta e bind conflict (incidente já ocorrido 3x).

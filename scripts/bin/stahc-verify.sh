@@ -226,8 +226,14 @@ vn = peer_name(v, u["my_ip"]); un = peer_name(u, v["my_ip"])
 # (PeerInfo.avatar propagado no heartbeat)
 av = all("avatar" in c for c in v.get("contacts", [])) and \
      all("avatar" in c for c in u.get("contacts", []))
-ok = bool(v.get("my_name")) and bool(u.get("my_name")) and bool(vn) and bool(un) and av
-print("my_name:%s/%s peer-name:%s/%s avatar-key:%s" % (v.get("my_name"), u.get("my_name"), vn, un, av))
+# contatos únicos por ip_fixo (blocks.Add faz dedupe; repetição =
+# regressão que já gerou "usuários fantasmas" na lista)
+def dup(me):
+    ips = [c.get("ip") for c in me.get("contacts", [])]
+    return len(ips) != len(set(ips))
+dupok = not dup(v) and not dup(u)
+ok = bool(v.get("my_name")) and bool(u.get("my_name")) and bool(vn) and bool(un) and av and dupok
+print("my_name:%s/%s peer-name:%s/%s avatar-key:%s dup-free:%s" % (v.get("my_name"), u.get("my_name"), vn, un, av, dupok))
 sys.exit(0 if ok else 1)
 ' "$vstate" "$ustate") && prof_rc=0 || prof_rc=$?
   echo "  $prof"
@@ -255,6 +261,14 @@ grep -q 'onlineSeq' internal/ui/toast.go \
 grep -q 'avatar-thumb' internal/ui/static/default/assets/js/contacts.js \
   && ok "editor de foto gera miniatura p/ propagar (PeerInfo.avatar)" \
   || bad "contacts.js não envia /api/avatar-thumb"
+# agenda local: dedupe por ip no blocks.Add e SEM auto-add de
+# remetente (lista só com contatos criados pelo usuário)
+grep -q 'aliasedExists' internal/blocks/blocks.go \
+  && ok "blocks.Add deduplica contatos por ip_fixo" \
+  || bad "blocks.Add sem dedupe — contatos podem repetir na lista"
+! grep -q 'AddContact(m.De)' internal/mesh/server.go \
+  && ok "sem auto-add de remetente (contatos só explícitos)" \
+  || bad "server.go voltou a auto-adicionar remetente como contato"
 
 # ---------- 8. Overlay WireGuard carrega dados (não só handshake) ----------
 # ip_fixo dos peers só é alcançável DENTRO do túnel WG stahc —
