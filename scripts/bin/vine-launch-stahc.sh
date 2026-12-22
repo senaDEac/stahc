@@ -115,7 +115,7 @@ echo "✅ Nó iniciado com sucesso"
 # Verifica se a UI reportou endereço (o log traz "ui web em <url>")
 UI_URL=""
 for _ in 1 2 3 4 5 6 7 8; do
-  UI_URL="$(grep -oE 'ui web em http://[^ ]+' "${LOG_FILE}" 2>/dev/null | tail -n1 | awk '{print $4}')"
+  UI_URL="$(grep -oE 'ui web em http://[^ ]+' "${LOG_FILE}" 2>/dev/null | tail -n1 | awk '{print $4}' || true)"
   [ -n "${UI_URL}" ] && break
   sleep 1
 done
