@@ -167,6 +167,10 @@ type contactJSON struct {
 	Psm    string `json:"psm,omitempty"`
 	Status string `json:"status,omitempty"`
 	Online bool   `json:"online"`
+	// Present é a presença crua do heartbeat (antes do filtro de
+	// Invisível) — verify/diagnóstico usam para distinguir
+	// "invisível mas alcançável" de "realmente offline".
+	Present bool `json:"present"`
 }
 
 type stateJSON struct {
@@ -312,7 +316,11 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			if name == "" {
 				name = displayIP(ip)
 			}
-			contacts = append(contacts, contactJSON{IP: ip, Name: name, Psm: psm, Status: status, Online: presence[ip]})
+			present := presence[ip]
+			// Invisível = offline para os demais: presença real
+			// continua true no mesh, mas a UI reporta offline.
+			online := present && status != "Invisível"
+			contacts = append(contacts, contactJSON{IP: ip, Name: name, Psm: psm, Status: status, Online: online, Present: present})
 		}
 		sort.Slice(contacts, func(i, j int) bool {
 			return strings.ToLower(contacts[i].Name) < strings.ToLower(contacts[j].Name)

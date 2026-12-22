@@ -44,12 +44,12 @@ const STATUS_AVATAR = {
   'Disponível': 'avatar-online',
   'Ocupado': 'avatar-busy',
   'Ausente': 'avatar-away',
-  'Invisível': 'avatar-offline',
 };
 function contactRowHTML(c) {
-  const icon = !c.online ? 'avatar-offline'
-    : (c.status && STATUS_AVATAR[c.status]) || 'avatar-online';
-  const tag = c.online && c.status !== 'Invisível' ? '' : '<span class="contact-status-tag"> (Offline)</span>';
+  const icon = c.online
+    ? ((c.status && STATUS_AVATAR[c.status]) || 'avatar-online')
+    : 'avatar-offline';
+  const tag = c.online ? '' : '<span class="contact-status-tag"> (Offline)</span>';
   const psm = c.psm ? `<span class="contact-psm"> ${esc(c.psm)}</span>` : '';
   const search = `${c.name} ${c.psm || ''} ${c.status || ''} ${c.ip}`.toLowerCase();
   return `<div class="contact-row" data-with="${esc(c.ip)}" data-search="${esc(search)}">

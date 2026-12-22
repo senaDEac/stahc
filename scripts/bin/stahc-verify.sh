@@ -200,7 +200,8 @@ else
 import json, sys
 v = json.loads(sys.argv[1]); u = json.loads(sys.argv[2])
 def sees(me, other):
-    return any(c.get("ip") == other["my_ip"] and c.get("online")
+    # present = heartbeat cru (online pode ser false por Invisível)
+    return any(c.get("ip") == other["my_ip"] and c.get("present", c.get("online"))
                for c in me.get("contacts", []))
 print("vine->uno:%s uno->vine:%s" % (sees(v,u), sees(u,v)))
 ' "$vstate" "$ustate")
