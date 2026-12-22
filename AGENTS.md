@@ -180,11 +180,10 @@ checagem e, se passar, commitar e dar push **automaticamente**:
 bash scripts/bin/stahc-ship.sh "tipo(escopo): descrição da feature"
 ```
 
-O `stahc-ship.sh` faz: verify → commit de tudo (menos `__pycache__`)
-→ push → verify final. Se o verify falhar, **nada é commitado** —
-corrija a regressão primeiro. Sem mudanças pendentes ele só verifica
-e empurra commits locais. Para checar sem commitar, rode
-`bash scripts/bin/stahc-verify.sh` isolado.
+O `stahc-ship.sh` faz: verify → commit de tudo (menos `__pycache__`) → push → **deploy** (rebuild dos dois binários + relançamento dos dois nós — a UI é `go:embed`, sem isso o usuário não vê a mudança) → verify final. Se o verify falhar, **nada é commitado** —
+corrija a regressão primeiro. Sem mudanças pendentes ele só verifica,
+rebuilda/relança e empurra commits locais. Para checar sem commitar,
+rode `bash scripts/bin/stahc-verify.sh` isolado.
 
 O verify (`scripts/bin/stahc-verify.sh`) valida (exit ≠ 0 se houver falha):
 

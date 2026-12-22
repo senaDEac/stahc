@@ -43,12 +43,24 @@ else
   echo "== 2/4 commit == (nada a commitar)"
 fi
 
-echo "== 3/4 push =="
+echo "== 3/5 push =="
 if [ "$(git rev-list --count @{u}..HEAD 2>/dev/null || echo 0)" -gt 0 ]; then
   git push || { echo "❌ push falhou"; exit 1; }
 else
   echo "  (nada à frente de origin)"
 fi
 
-echo "== 4/4 verify final =="
+echo "== 4/5 deploy (build + relançamento dos dois nós) =="
+# UI é go:embed — qualquer mudança em internal/ui/static exige rebuild
+# dos DOIS binários e relançamento para o usuário ver o resultado.
+bash scripts/bin/vine-build-stahc.sh >/dev/null || { echo "❌ build vine falhou"; exit 1; }
+bash scripts/bin/uno-build-stahc.sh  >/dev/null || { echo "❌ build uno falhou"; exit 1; }
+bash scripts/bin/vine-launch-stahc.sh >/dev/null || { echo "❌ relançamento vine falhou"; exit 1; }
+ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  'bash /mnt/Dados/projetos/stahc/scripts/bin/uno-launch-stahc.sh' >/dev/null \
+  || { echo "❌ relançamento uno falhou"; exit 1; }
+# heartbeat/presença precisa de alguns segundos após o relançamento
+sleep 12
+
+echo "== 5/5 verify final =="
 bash scripts/bin/stahc-verify.sh

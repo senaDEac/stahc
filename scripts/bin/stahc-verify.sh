@@ -54,9 +54,9 @@ grep -q '10px' docs/ui-especificacoes.md \
 
 # ---------- 3. Binários mais novos que o fonte ----------
 hdr "build"
-for b in bin/stahc-vine bin/stahc; do
+for b in bin/stahc-vine bin/stahc-uno; do
   [ -f "$b" ] || { bad "$b não existe"; continue; }
-  stale=$( { find cmd internal -name '*.go'; echo internal/ui/shell.py; } \
+  stale=$( { find cmd internal -name '*.go'; find internal/ui/static -type f; echo internal/ui/shell.py; } \
     2>/dev/null | while read -r f; do [ "$f" -nt "$b" ] && echo "$f"; done | tr '\n' ' ')
   [ -z "$stale" ] && ok "$b atualizado" || bad "$b MAIS VELHO que: $stale— rebuild pendente"
 done
