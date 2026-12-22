@@ -4,6 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -209,6 +210,20 @@ func readJSON(r *http.Request, v any) error {
 	return json.NewDecoder(r.Body).Decode(v)
 }
 
+func avatarMime(ext string) string {
+	switch ext {
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".webp":
+		return "image/webp"
+	case ".gif":
+		return "image/gif"
+	}
+	return "application/octet-stream"
+}
+
 func badRequest(w http.ResponseWriter, msg string) {
 	writeJSON(w, http.StatusBadRequest, map[string]string{"erro": msg})
 }
@@ -369,6 +384,66 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"ok": "true", "name": alias, "psm": psm, "status": status})
+	})
+
+	// GET/POST /api/avatar — foto de perfil própria. POST recebe os
+	// bytes da imagem (limite 2MB), detecta o tipo e grava
+	// avatar.<ext> no storeDir; GET serve a imagem ou o SVG default.
+	mux.HandleFunc("/api/avatar", func(w http.ResponseWriter, r *http.Request) {
+		dir := srv.StoreDir()
+		switch r.Method {
+		case http.MethodGet:
+			if dir != "" {
+				for _, ext := range []string{".png", ".jpg", ".jpeg", ".webp", ".gif"} {
+					p := filepath.Join(dir, "avatar"+ext)
+					if st, err := os.Stat(p); err == nil && st.Size() > 0 {
+						w.Header().Set("Content-Type", avatarMime(ext))
+						w.Header().Set("Cache-Control", "no-cache")
+						http.ServeFile(w, r, p)
+						return
+					}
+				}
+			}
+			if raw, err := webAssets.ReadFile("static/default/assets/imgs/icons/avatar-me.svg"); err == nil {
+				w.Header().Set("Content-Type", "image/svg+xml")
+				w.Header().Set("Cache-Control", "no-cache")
+				_, _ = w.Write(raw)
+				return
+			}
+			http.NotFound(w, r)
+		case http.MethodPost:
+			if dir == "" {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"erro": "storeDir não configurado"})
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+			raw, err := io.ReadAll(r.Body)
+			if err != nil || len(raw) == 0 {
+				badRequest(w, "imagem vazia ou >2MB")
+				return
+			}
+			ct := http.DetectContentType(raw)
+			ext := map[string]string{
+				"image/png":  ".png",
+				"image/jpeg": ".jpg",
+				"image/webp": ".webp",
+				"image/gif":  ".gif",
+			}[ct]
+			if ext == "" {
+				badRequest(w, "tipo não suportado: "+ct)
+				return
+			}
+			for _, e := range []string{".png", ".jpg", ".jpeg", ".webp", ".gif"} {
+				_ = os.Remove(filepath.Join(dir, "avatar"+e))
+			}
+			if err := os.WriteFile(filepath.Join(dir, "avatar"+ext), raw, 0o600); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"erro": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
 	})
 
 	mux.HandleFunc("/api/history", func(w http.ResponseWriter, r *http.Request) {

@@ -297,6 +297,31 @@ function bindInlineEdit(el, field, emptyText) {
 bindInlineEdit($('#me-name'), 'name');
 bindInlineEdit($('#me-psm-text'), 'psm', 'online na malha stahc');
 
+/* ===== foto de perfil (clique no avatar → escolher imagem) ===== */
+(function initAvatar() {
+  const img = $('#me-avatar');
+  if (!img) return;
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/png,image/jpeg,image/webp,image/gif';
+  input.style.display = 'none';
+  document.body.appendChild(input);
+  img.style.cursor = 'pointer';
+  img.onclick = () => input.click();
+  input.onchange = async () => {
+    const f = input.files && input.files[0];
+    input.value = '';
+    if (!f) return;
+    try {
+      const res = await fetch('/api/avatar', { method: 'POST', body: f });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      img.src = '/api/avatar?v=' + Date.now();
+    } catch (e) {
+      alert('falha ao enviar foto: ' + e.message);
+    }
+  };
+})();
+
 /* ===== recados (local) ===== */
 (function initRecados() {
   const box = $('#recados');

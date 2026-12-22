@@ -622,6 +622,9 @@ func (s *Server) SetBlocks(l *blocks.List) { s.blocks = l }
 // O perfil viaja no PeerInfo (alias/psm) dentro de PRESENCE e
 // PEER_EXCHANGE — peers aprendem nome e recado pelo heartbeat.
 
+// StoreDir devolve o diretório de estado do nó (~/.config/stahc).
+func (s *Server) StoreDir() string { return s.storeDir }
+
 func (s *Server) profilePath() string {
 	if s.storeDir == "" {
 		return ""
