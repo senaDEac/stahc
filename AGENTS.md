@@ -282,3 +282,44 @@ Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir n�
 | `ssh <host>` falha | sshd fora do ar ou porta errada | vine→unoserver: porta 4845 + `~/.ssh/config` do vine; unoserver→vine: porta 22 padrão |
 | `opencode-vine` falha | SSH ou provider do opencode no vine | `ssh vine 'echo ok'` e teste `ssh vine '~/.opencode/bin/opencode run "ok"'` |
 | Editar arquivo dá "Permission denied" | arquivo root-owned no vine (Devin roda como root lá) | no vine: `sudo chown -R sena:sena /mnt/Dados/projetos/stahc` |
+
+## Portabilidade multi-plataforma (registrado 22/dez/2026)
+
+Objetivo: stahc em Android, Windows, macOS e iOS. **Compilação já é
+multi-plataforma; o gargalo é sempre TUN + rotas, nunca o core**
+(mesh/protocolo/UI server são portáteis — não mexer sem motivo).
+
+### Matriz de status
+
+| Alvo | `go build` | TUN | Rotas | UI |
+|------|-----------|-----|-------|-----|
+| linux (desktop) | ✅ | `/dev/net/tun` + netlink | netlink + iprule | GTK shell |
+| windows/amd64 | ✅ | **falta**: wintun (dep já no go.mod) | **falta**: `netsh interface ipv6` | browser `rundll32` ✅ |
+| darwin amd64/arm64 | ✅ | **falta**: utun via NetworkExtension ou helper | **falta**: `ifconfig`/`route` | `open` ✅ |
+| android/arm64 | ✅ | Termux+root funciona; APK precisa VpnService fd → `CreateTUNFromFD` | VpnService.Builder (Java) | browser/`am` ✅ |
+| ios | via `gomobile bind` | NetworkExtension packet-tunnel-provider | idem | WKWebView no app |
+
+### Regras para não errar ao avançar
+
+- **Build tags, nunca guard de runtime**: símbolo que não existe num
+  GOOS quebra a compilação mesmo com `if runtime.GOOS != ...` — foi o
+  bug do `consoleLoop` (termios ioctl). Padrão: `foo_linux.go` +
+  `foo_other.go` (`//go:build linux` / `!linux`). Ver `console_*.go` e
+  `internal/ui/webview_*.go` como modelo.
+- **CUIDADO android × tag `linux`**: GOOS=android satisfaz a constraint
+  `linux` — `netlink_linux.go` compila mas **falha em runtime** (app
+  sem CAP_NET_ADMIN). Ao portar p/ android: `//go:build linux && !android`
+  + stub `netlink_android.go` no-op (o VpnService configura IP/rotas).
+- **`exec.Command` auditar por plataforma**: notify-send/dbus (notify.go),
+  iproute2 (`ensureRule`), browsers — cada um precisa de stub ou
+  candidato por GOOS. No iOS `os/exec` nem existe em runtime.
+- **Arquitetura alvo**: pacote `mobile/` gomobile-bindable (API só com
+  tipos básicos — string/bool/int) expondo `StartMember(config) → urlUI`
+  + `Stop()`; app fino por plataforma só faz TUN + WebView.
+  Precedente: wireguard-android (gomobile + VpnService).
+- **Builds**: `CGO_ENABLED=0 go build ./cmd/stahc` com GOOS/GOARCH;
+  script `scripts/bin/android-build-stahc.sh` já existe — criar
+  `windows-build`/`darwin-build` quando for a hora. iOS exige gomobile
+  (não `go build` — exige cgo).
+- **storeDir** = `$HOME/.config/stahc` do processo do nó (raiz nos
+  dois desktops atuais); em mobile será o dir privado do app.
