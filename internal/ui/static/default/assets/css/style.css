@@ -950,7 +950,7 @@ body.contacts-ui .wlm-inner-frame {
   display: flex;
   flex-direction: column;
 }
-body.contacts-ui .wlm-body { flex: 1; height: auto; min-height: 0; }
+body.contacts-ui .wlm-body { flex: 1; height: auto; min-height: 0; border: 2px solid yellow; }
 
 /* ===== chat Aero (mock chat-3.html) — janela com borda transparente ===== */
 body.chat-ui {
