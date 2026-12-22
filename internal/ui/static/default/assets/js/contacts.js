@@ -161,9 +161,10 @@ async function loadState() {
     state.myPsm = st.my_psm || '';
     state.contacts = st.contacts || [];
     state.groups = st.groups || [];
-    $('#me-name').textContent = state.myName || shortIP(state.me);
+    const nameEl = $('#me-name');
+    if (document.activeElement !== nameEl) nameEl.textContent = state.myName || shortIP(state.me);
     const psmEl = $('#me-psm-text');
-    if (psmEl && state.myPsm) psmEl.textContent = state.myPsm;
+    if (psmEl && state.myPsm && document.activeElement !== psmEl) psmEl.textContent = state.myPsm;
     renderList();
   } catch (e) { console.error('state', e); }
 }
@@ -251,19 +252,35 @@ function setStatus(label) {
   document.addEventListener('click', closeMenu);
 })();
 
-/* ===== PSM editável (propaga via /api/profile) ===== */
-(function initPsm() {
-  const el = $('#me-psm-text');
-  $('#me-psm').onclick = () => {
-    const v = prompt('Recado pessoal:', el.textContent === 'online na malha stahc' ? '' : el.textContent);
-    if (v === null) return;
-    const psm = v.trim();
-    post('/api/profile', { psm }).then(() => {
-      el.textContent = psm || 'online na malha stahc';
+/* ===== edição inline de perfil (nome + recado) ===== */
+// contenteditable no lugar; Enter/blur salva via /api/profile,
+// Escape cancela. Sem janelas de prompt.
+function bindInlineEdit(el, field, emptyText) {
+  if (!el) return;
+  el.contentEditable = 'true';
+  el.spellcheck = false;
+  let original = '';
+  el.addEventListener('focus', () => { original = el.textContent; });
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+    if (e.key === 'Escape') { el.textContent = original; el.blur(); }
+  });
+  el.addEventListener('blur', () => {
+    const v = el.textContent.trim();
+    if (v === (original || '').trim()) return; // sem mudança — não posta
+    const body = {};
+    body[field] = v;
+    post('/api/profile', body).then(() => {
+      if (field === 'psm') el.textContent = v || emptyText || '';
       loadState();
-    }).catch((e) => alert('falha ao salvar recado: ' + e.message));
-  };
-})();
+    }).catch((err) => {
+      el.textContent = original;
+      alert('falha ao salvar: ' + err.message);
+    });
+  });
+}
+bindInlineEdit($('#me-name'), 'name');
+bindInlineEdit($('#me-psm-text'), 'psm', 'online na malha stahc');
 
 /* ===== recados (local) ===== */
 (function initRecados() {
@@ -434,18 +451,3 @@ loadState();
 loadPanes();
 setInterval(loadState, 5000);
 setInterval(loadPanes, 4000);
-
-function bindMeNameEdit(){
-  const el=$("#me-name");
-  if(!el)return;
-  el.style.cursor="pointer";
-  el.onclick=async()=>{
-    const current=state.myName||shortIP(state.me)||"";
-    const next=prompt("Seu nome de usuário na malha:",current);
-    if(next===null)return;
-    const name=next.trim();
-    await post("/api/profile",{name});
-    await loadState();
-  };
-}
-bindMeNameEdit();
