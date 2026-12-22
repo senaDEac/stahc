@@ -13,10 +13,6 @@ import (
 	"stahc/internal/mesh"
 )
 
-// toastCooldown é o intervalo mínimo entre dois avisos "acabou de
-// entrar" para o mesmo contato.
-const toastCooldown = 60 * time.Second
-
 // messageToastCooldown é o intervalo mínimo entre dois avisos de
 // mensagem para a mesma conversa (3s para evitar rajadas).
 const messageToastCooldown = 3 * time.Second
@@ -29,26 +25,18 @@ const messageToastCooldown = 3 * time.Second
 func registerToasts(srv *mesh.Server, pm *paneManager) {
 	var mu sync.Mutex
 	var msgSeq atomic.Int64
-	lastOnline := map[string]time.Time{}
+	var onlineSeq atomic.Int64
 	lastMsg := map[string]time.Time{}
 
-	// Toast de "acabou de entrar"
+	// Toast de "acabou de entrar" — id único por evento (como o de
+	// mensagens): cada retorno ganha um card próprio empilhado, sem
+	// dedup por pane aberto nem cooldown (o evento é raro e sempre
+	// deve avisar).
 	srv.SetPresenceHook(func(ip string) {
 		if !isContact(srv, ip) {
 			return
 		}
-		id := "toast:online:" + ip
-		mu.Lock()
-		if t, ok := lastOnline[ip]; ok && time.Since(t) < toastCooldown {
-			mu.Unlock()
-			return
-		}
-		if _, open := pm.list()[id]; open {
-			mu.Unlock()
-			return
-		}
-		lastOnline[ip] = time.Now()
-		mu.Unlock()
+		id := fmt.Sprintf("toast:online:%s:%d", ip, onlineSeq.Add(1))
 		name := paneTitle(srv, ip)
 		pm.open(id, "/toast.html?id="+url.QueryEscape(id)+"&nome="+url.QueryEscape(name), name)
 		playUhOh()
