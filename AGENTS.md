@@ -149,6 +149,7 @@ Apenas 4 scripts permanecem (pasta `scripts/` apagada exceto `bin/`):
 | `vine-build-stahc.sh` | Build binário `stahc-vine` | Vine |
 | `vine-launch-stahc.sh` | Launch nó `stahc3` (join) | Vine |
 | `uno-build-stahc.sh` | Build binário `stahc-uno` | UnoServer |
+| `android-build-stahc.sh` | Build binário `stahc-android` (android/arm64 p/ Termux) | Qualquer |
 | `uno-launch-stahc.sh` | Launch nó `stahc0` (seed) | UnoServer |
 
 **Padrões comuns:**

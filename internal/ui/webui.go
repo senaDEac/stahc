@@ -1253,6 +1253,12 @@ func browserCandidates(display string) []browserCandidate {
 		{"brave-browser", chromeArgs},
 		{"microsoft-edge", chromeArgs},
 		{"microsoft-edge-stable", chromeArgs},
+		// Android/Termux: termux-open-url (pacote termux-api) e o
+		// `am start` de um shell com acesso ao Android (root/adb)
+		{"termux-open-url", plain},
+		{"am", func(url string) []string {
+			return []string{"start", "-a", "android.intent.action.VIEW", "-d", url}
+		}},
 		{"xdg-open", plain},
 		{"x-www-browser", plain},
 		{"sensible-browser", plain},

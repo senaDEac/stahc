@@ -144,3 +144,26 @@ cair). Restou como dívida pequena: peers stale no state dos nós
 (`fd00:57ac::1`, `::103`, `::106`, `::107`, `fd7a:...3300-3305`,
 `::803c`) geram retries de handshake eternos — barulho inofensivo;
 limpar `members`/`peers` dos state files se incomodar.
+
+## 12. Android — compilação OK, runtime depende de root ou VpnService
+
+**Estado** (22/dez/2026): `GOOS=android GOARCH=arm64 go build` compila
+limpo — `scripts/bin/android-build-stahc.sh` gera `bin/stahc-android`
+(~11MB, ELF aarch64 estático). O código já tinha noção de android
+(`hw.platform()`, `webview_other.go` → `startShell` retorna false,
+fallback de navegador com `termux-open-url`/`am start` adicionados).
+
+**Limitações para rodar de verdade**:
+
+- **TUN**: `tun.CreateTUN` abre `/dev/net/tun` — em Android só funciona
+  com **root** (Termux rootado) ou via `VpnService` (app nativo). Sem
+  isso o nó sobe mas o overlay WG não configura interfaces/rotas.
+- **UI**: sem shell GTK — cai no navegador (`termux-open-url` ou
+  `am start -a android.intent.action.VIEW`). Funciona, mas não é app.
+- **netstack/gVisor**: o caminho para app sem root é trocar o TUN por
+  netstack (wireguard-go suporta) + app Android com WebView — refactor
+  grande, o tráfego hoje depende de rotas IP do SO.
+
+**Gatilho**: pedido de app Android de verdade ou uso em Termux sem
+root. Se for Termux com root, o binário atual já deve funcionar —
+falta só testar em aparelho real.
