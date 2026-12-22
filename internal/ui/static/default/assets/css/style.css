@@ -961,7 +961,7 @@ body.contacts-ui .wlm-body {
   height: auto;
   min-height: 0;
   border: 2px solid yellow;
-  margin-bottom: 1px;
+  margin-bottom: 8px;
 }
 
 /* ===== chat Aero (mock chat-3.html) — janela com borda transparente ===== */
