@@ -17,7 +17,13 @@ cd "$(dirname "$0")/../.." || exit 1
 
 msg="${1:-}"
 
-echo "== 1/4 verify =="
+echo "== 0/5 build =="
+# rebuild ANTES do verify: assets go:embed alteram o binário e o
+# check de frescor reprovaria o verify inicial sem necessidade.
+bash scripts/bin/vine-build-stahc.sh >/dev/null || { echo "❌ build vine falhou"; exit 1; }
+bash scripts/bin/uno-build-stahc.sh  >/dev/null || { echo "❌ build uno falhou"; exit 1; }
+
+echo "== 1/5 verify =="
 # git sujo é esperado aqui (o commit vem depois) — pula a seção git;
 # o verify final, com tree limpo, roda completo
 STAHC_VERIFY_SKIP_GIT=1 bash scripts/bin/stahc-verify.sh || {
@@ -50,11 +56,9 @@ else
   echo "  (nada à frente de origin)"
 fi
 
-echo "== 4/5 deploy (build + relançamento dos dois nós) =="
-# UI é go:embed — qualquer mudança em internal/ui/static exige rebuild
-# dos DOIS binários e relançamento para o usuário ver o resultado.
-bash scripts/bin/vine-build-stahc.sh >/dev/null || { echo "❌ build vine falhou"; exit 1; }
-bash scripts/bin/uno-build-stahc.sh  >/dev/null || { echo "❌ build uno falhou"; exit 1; }
+echo "== 4/5 deploy (relançamento dos dois nós) =="
+# UI é go:embed — os binários já foram rebuildados no passo 0;
+# relançar é o que faz o usuário ver a mudança na hora.
 # relançamento pode falhar por race na porta/TUN — 1 retry após pausa
 bash scripts/bin/vine-launch-stahc.sh >/dev/null 2>&1 \
   || { sleep 5; bash scripts/bin/vine-launch-stahc.sh >/dev/null 2>&1; } \

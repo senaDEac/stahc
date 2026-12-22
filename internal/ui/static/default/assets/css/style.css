@@ -834,10 +834,10 @@ body {
   box-shadow: 0 1px 0 #ffffff;
 }
 
-.wlm-footer {
-  background: linear-gradient(180deg, #edf4fb 0%, #dfeaf6 100%);
-  border-top: 1px solid #b9cee2;
-  padding: 6px 10px 3px 10px;
+.pane-search {
+  flex: none;
+  padding: 6px 8px 8px 8px;
+  background: #ffffff;
 }
 
 .search-input-wrap {
