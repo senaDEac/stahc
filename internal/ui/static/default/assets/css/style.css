@@ -698,6 +698,18 @@ body {
   min-width: 0;
 }
 
+/* nomes de usuário não quebram linha — comentário fica na mesma
+   linha (grupos mantêm a sublinha "conversa em grupo" embaixo) */
+.contact-row:not(.group-row) .contact-text {
+  flex-wrap: nowrap;
+}
+.contact-row:not(.group-row) .contact-name,
+.contact-row:not(.group-row) .contact-psm {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .contact-name { color: #0e1720; }
 .contact-psm { color: #5c6873; font-style: italic; }
 .contact-status-tag { color: #788490; }
