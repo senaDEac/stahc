@@ -145,13 +145,31 @@ cair). Restou como dívida pequena: peers stale no state dos nós
 `::803c`) geram retries de handshake eternos — barulho inofensivo;
 limpar `members`/`peers` dos state files se incomodar.
 
-## 12. Android — compilação OK, runtime depende de root ou VpnService
+## 12. Portabilidade — compila em win/mac/android; runtime depende de túnel do SO
 
-**Estado** (22/dez/2026): `GOOS=android GOARCH=arm64 go build` compila
-limpo — `scripts/bin/android-build-stahc.sh` gera `bin/stahc-android`
-(~11MB, ELF aarch64 estático). O código já tinha noção de android
+**Estado** (22/dez/2026): compilação cruzada verde para
+`windows/amd64`, `darwin/amd64`, `darwin/arm64` e `android/arm64`
+(`CGO_ENABLED=0 go build ./cmd/stahc`). `consoleLoop` foi movido para
+`console_linux.go`/`console_other.go` (termios ioctl é linux-only —
+era o único bloqueio de compilação). `scripts/bin/android-build-stahc.sh`
+gera `bin/stahc-android` (~11MB). O código já tinha noção de plataforma
 (`hw.platform()`, `webview_other.go` → `startShell` retorna false,
-fallback de navegador com `termux-open-url`/`am start` adicionados).
+fallback de navegador com `termux-open-url`/`am start`/`rundll32`/`open`).
+
+**O que falta em cada alvo para rodar de verdade** — o gargalo é sempre
+o TUN + rotas, não a compilação:
+
+- **Windows**: `tun.CreateTUN` precisa de `wintun` (dep já é indireta no
+  go.mod — wireguard-windows usa); rotas/endereço via `netsh interface
+  ipv6` (netlink é stub). UI: fallback `rundll32` já existe.
+- **macOS**: sem `/dev/net/tun` para apps — utun via NetworkExtension
+  (app extension, como o WireGuard.app) ou helper privilegiado;
+  `ifconfig`/`route` no lugar do netlink. UI: `open` já existe.
+- **Android**: ver detalhes abaixo.
+- **iOS**: o mais restrito — `go build` não se aplica; o caminho é
+  `gomobile bind` + NetworkExtension packet-tunnel-provider (extensão
+  nativa Swift) + WKWebView. Sem `os/exec` no runtime (notify-send,
+  browser fallback etc. são no-op/falham silenciosamente).
 
 **Limitações para rodar de verdade**:
 
