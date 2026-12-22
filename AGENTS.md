@@ -232,6 +232,21 @@ Nome de exibição, recado pessoal (PSM) e status (Disponível/Ocupado/Ausente/I
 - **CLI**: `stahc alias -set X` grava `alias.json` mas **não notifica o nó em execução** — propaga só no próximo boot ou via `/api/profile`.
 - **Regenerar pb.go**: `protoc -I. --plugin=protoc-gen-go=$HOME/go/bin/protoc-gen-go --go_out=/tmp/pbgen --go_opt=paths=source_relative proto/stahc.proto` e copiar `proto/stahc.pb.go` para `internal/protocol/pb/` (toolchain reproduz byte-a-byte).
 
+## Foto de perfil (avatar) — propagada pela malha
+
+- **Dois arquivos no storeDir**: `avatar.<ext>` (foto cheia ≤2MB, `GET/POST /api/avatar`, só local) e `avatar-thumb.jpg` (miniatura ~96px JPEG ≤256KB, **propagada**).
+- **Propagação**: `PeerInfo.avatar` (campo 8, bytes) viaja no PRESENCE/PEER_EXCHANGE; `mesh.LoadAvatar()` carrega no boot, `SetAvatar()` grava + dispara PRESENCE imediato; peers guardam o blob no próprio `PeerInfo` (`addPeer` atualiza quando novo). `GET /api/peer-avatar?ip=` serve a miniatura do peer; `avatar:true` por contato no `/api/state`.
+- **Editor**: clicar no avatar abre file picker próprio (`openImagePicker` em contacts.js — grade de ícones de pasta + thumbnails via `GET /api/fs/list` e `/api/fs/file`, preview lateral, navegação com "pasta acima"). A pasta navegada persiste em `avatar-dir.txt` (`remember=1` no `/api/fs/list`). Depois do picker, editor de enquadramento (slider + ícones zoom/reset + arraste) → salva PNG 256×256 em `/api/avatar` **e** miniatura 96×96 em `/api/avatar-thumb`.
+- **Enquadramento**: `{zoom, fx, fy}` persiste em `avatar-frame.json` via `GET/POST /api/avatar-frame` — localStorage do webview é volátil, o servidor é a fonte.
+- **Recados** (textarea local da janela de contatos): `GET/POST /api/recado` → `recado.txt` no storeDir. Não propaga — nota local.
+- **Chat**: card do contato mostra `/api/peer-avatar?ip=` (fallback pro boneco de status); card próprio mostra `/api/avatar`. Na **lista de contatos** os ícones continuam sendo os bonecos de status (decisão do usuário — foto só no chat).
+
+## Aviso de "acabou de entrar" (toast + som)
+
+- `presenceHook` no mesh dispara em duas transições: **offline→online** (`setOnline`) e **Invisível→visível** com peer online (`addPeer`, detecta troca de `PeerInfo.status`). Invisível NÃO anuncia entrada — `setOnline` suprime o hook quando `peerStatus == "Invisível"`.
+- `registerToasts` (internal/ui/toast.go) abre `/toast.html` com **id único por evento** (`toast:online:<ip>:<seq>`) — cada retorno empilha um card novo e toca uh-oh, sem cooldown e sem dedup por pane aberto (os dois comeram retornos repetidos; corrigido).
+- Só dispara para ip da agenda local (`isContact`) — peers da malha que não são contatos não avisam.
+
 ## Nós stahc (TUN) — coordenação obrigatória
 
 Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir nós stahc em paralelo com atividade no outro lado** — dois lados reiniciando juntos causaram iface TUN morta e bind conflict (incidente já ocorrido 3x).

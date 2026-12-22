@@ -222,15 +222,39 @@ def peer_name(me, other_ip):
             return c.get("name") or ""
     return ""
 vn = peer_name(v, u["my_ip"]); un = peer_name(u, v["my_ip"])
-ok = bool(v.get("my_name")) and bool(u.get("my_name")) and bool(vn) and bool(un)
-print("my_name:%s/%s peer-name:%s/%s" % (v.get("my_name"), u.get("my_name"), vn, un))
+# avatar: toda entrada de contato carrega a flag "avatar"
+# (PeerInfo.avatar propagado no heartbeat)
+av = all("avatar" in c for c in v.get("contacts", [])) and \
+     all("avatar" in c for c in u.get("contacts", []))
+ok = bool(v.get("my_name")) and bool(u.get("my_name")) and bool(vn) and bool(un) and av
+print("my_name:%s/%s peer-name:%s/%s avatar-key:%s" % (v.get("my_name"), u.get("my_name"), vn, un, av))
 sys.exit(0 if ok else 1)
 ' "$vstate" "$ustate") && prof_rc=0 || prof_rc=$?
   echo "  $prof"
   [ "$prof_rc" = "0" ] \
-    && ok "perfil propagado (my_name + alias do peer via PRESENCE)" \
+    && ok "perfil propagado (my_name + alias + flag avatar via PRESENCE)" \
     || bad "perfil não propagado: $prof"
 fi
+
+# ---------- 7b. Avatar propagado, file picker e toast de online ----------
+hdr "avatar, file picker e toast"
+grep -q 'avatar = 8' proto/stahc.proto \
+  && grep -qE 'Avatar +\[\]byte' internal/protocol/pb/stahc.pb.go \
+  && ok "PeerInfo.avatar (campo 8) no proto + pb.go" \
+  || bad "PeerInfo.avatar ausente — regenerar pb.go (ver AGENTS.md)"
+eps_ok=1
+for ep in peer-avatar avatar-thumb fs/list fs/file recado; do
+  grep -q "\"/api/$ep\"" internal/ui/webui.go || eps_ok=0
+done
+[ "$eps_ok" = "1" ] \
+  && ok "endpoints /api/peer-avatar, /avatar-thumb, /fs/*, /recado" \
+  || bad "endpoint de avatar/fs/recado ausente em webui.go"
+grep -q 'onlineSeq' internal/ui/toast.go \
+  && ok "toast de online com id único (dispara em todo retorno)" \
+  || bad "toast.go sem onlineSeq — retorno pode não reavisar"
+grep -q 'avatar-thumb' internal/ui/static/default/assets/js/contacts.js \
+  && ok "editor de foto gera miniatura p/ propagar (PeerInfo.avatar)" \
+  || bad "contacts.js não envia /api/avatar-thumb"
 
 # ---------- 8. Overlay WireGuard carrega dados (não só handshake) ----------
 # ip_fixo dos peers só é alcançável DENTRO do túnel WG stahc —
