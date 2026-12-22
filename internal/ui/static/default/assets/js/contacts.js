@@ -772,3 +772,24 @@ loadState();
 loadPanes();
 setInterval(loadState, 5000);
 setInterval(loadPanes, 4000);
+
+/* ===== rail de abas deslizante ===== */
+(function initTabRail() {
+  const strip = $('#tabStrip');
+  const prevBtn = $('#railPrev');
+  const nextBtn = $('#railNext');
+  if (!strip || !prevBtn || !nextBtn) return;
+  const slots = Array.from(strip.querySelectorAll('.tab-slot'));
+  const step = slots.length ? slots[0].offsetWidth : 44;
+  let index = slots.findIndex((s) => s.classList.contains('active'));
+  if (index < 0) index = 0;
+
+  const go = (i) => {
+    index = (i + slots.length) % slots.length;
+    strip.style.transform = `translateX(${-index * step}px)`;
+    slots.forEach((s, j) => s.classList.toggle('active', j === index));
+  };
+  nextBtn.onclick = () => go(index + 1);
+  prevBtn.onclick = () => go(index - 1);
+  slots.forEach((s, j) => { s.onclick = () => go(j); });
+})();
