@@ -36,7 +36,7 @@ aparece como `mãe` no vine e vice-versa.
 `/mnt/Dados/projetos/stahc` é **o mesmo diretório** nas duas máquinas:
 
 - No **vine**: diretório local real.
-- No **unoserver**: montado via SSHFS (`sshfs vine:/mnt/Dados/projetos/stahc`) sobre a tailnet, com automount no boot (fstab).
+- No **unoserver**: montado via SSHFS (`sshfs vine:/mnt/Dados/projetos/stahc`) sobre a tailnet, com automount no boot (fstab). O mountpoint real é `/home/Dados/projetos/stahc` — `/mnt/Dados` no unoserver é symlink para `/home/Dados`, então os dois caminhos resolvem para o mesmo lugar.
 
 Edições feitas em qualquer lado aparecem instantaneamente no outro. **Não edite o mesmo arquivo nos dois lados ao mesmo tempo.**
 
@@ -112,14 +112,14 @@ ssh unoserver 'echo ok'      # porta 4845 via ~/.ssh/config do vine
 
 ```bash
 # montar manualmente
-sshfs vine:/mnt/Dados/projetos/stahc /mnt/Dados/projetos/stahc \
+sshfs vine:/mnt/Dados/projetos/stahc /home/Dados/projetos/stahc \
   -o reconnect,ServerAliveInterval=15,ServerAliveCountMax=3
 
 # verificar
 ls /mnt/Dados/projetos/stahc    # deve mostrar 00-doc, 00-install, scripts/bin, msn-, AGENTS.md
 
 # desmontar
-fusermount3 -u /mnt/Dados/projetos/stahc
+fusermount3 -u /home/Dados/projetos/stahc
 ```
 
 O mount também é automático no boot via `/etc/fstab` (linha `fuse.sshfs ... x-systemd.automount`) — só é acionado ao acessar a pasta.
