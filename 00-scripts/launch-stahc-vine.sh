@@ -4,7 +4,7 @@
 set -u
 pkill -f "bin/stahc join" 2>/dev/null
 sleep 2
-cd /home/Dados/projetos/stahc
+cd /mnt/Dados/projetos/stahc
 setsid nohup ./bin/stahc join \
   -state /root/.config/stahc/member-vine.json \
   -name stahc3 \

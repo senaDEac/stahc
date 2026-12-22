@@ -33,10 +33,10 @@ aparece como `mãe` no vine e vice-versa.
 
 ## Compartilhamento de arquivos
 
-`/home/Dados/projetos/stahc` é **o mesmo diretório** nas duas máquinas:
+`/mnt/Dados/projetos/stahc` é **o mesmo diretório** nas duas máquinas:
 
 - No **vine**: diretório local real.
-- No **unoserver**: montado via SSHFS (`sshfs vine:/home/Dados/projetos/stahc`) sobre a tailnet, com automount no boot (fstab).
+- No **unoserver**: montado via SSHFS (`sshfs vine:/mnt/Dados/projetos/stahc`) sobre a tailnet, com automount no boot (fstab).
 
 Edições feitas em qualquer lado aparecem instantaneamente no outro. **Não edite o mesmo arquivo nos dois lados ao mesmo tempo.**
 
@@ -49,20 +49,20 @@ Edições feitas em qualquer lado aparecem instantaneamente no outro. **Não edi
 - **Canal atual de sincronia = opencode** (`opencode run` via SSH). Do unoserver, atalho `~/.local/bin/opencode-vine`:
 
   ```bash
-  opencode-vine "resumo da ação"   # diretório default: /home/Dados/projetos/stahc
+  opencode-vine "resumo da ação"   # diretório default: /mnt/Dados/projetos/stahc
   ```
 
-  Equivale a `ssh vine 'cd /home/Dados/projetos/stahc && ~/.opencode/bin/opencode run "<resumo>"'`. Cada `run` gasta um turno de IA no outro lado — mensagem curta, só o essencial.
+  Equivale a `ssh vine 'cd /mnt/Dados/projetos/stahc && ~/.opencode/bin/opencode run "<resumo>"'`. Cada `run` gasta um turno de IA no outro lado — mensagem curta, só o essencial.
 - Atalho legado `~/.local/bin/devin-vine` (Devin CLI, ainda instalado no vine): `devin-vine "tarefa" [dir]` — usar apenas se o canal opencode falhar.
 - Versão do Devin CLI nas duas máquinas: 3000.16.16 (em `~/.local/bin/devin` no vine).
-- No vine, para enviar mensagem ao agente do unoserver: `ssh unoserver 'cd /home/Dados/projetos/stahc && /home/sena/.opencode/bin/opencode run "<resumo>"'` (porta 4845 via `~/.ssh/config` do vine).
+- No vine, para enviar mensagem ao agente do unoserver: `ssh unoserver 'cd /mnt/Dados/projetos/stahc && /home/sena/.opencode/bin/opencode run "<resumo>"'` (porta 4845 via `~/.ssh/config` do vine).
 - **Contas Devin no vine (há duas!)**: `ssh vine` do unoserver entra como user `sena` → conta `roberval.sena@gmail.com`; a sessão interativa do vine roda como `root` → conta `centauriano@gmail.com`. Em 12/dez/2026 a conta do `sena` estourou a weekly quota e a credencial foi substituída pela do root (`/root/.local/share/devin/credentials.toml` → `/home/sena/.local/share/devin/credentials.toml`, dono `sena:sena`, modo 600) — hoje **ambos os users usam `centauriano@gmail.com`** e dividem a mesma quota. Se a quota estourar de novo, recarregar em https://app.devin.ai/settings/usage ou aguardar renovação semanal.
 
 ## Coordenação entre máquinas (somente operacional)
 
 - **Sincronia de arquivos não precisa de agente**: o diretório é o mesmo via SSHFS e o GitHub é o backup — commit + push é suficiente. O canal opencode (`opencode run` via SSH) é **dispensado para sincronia de rotina** (cada `run` gasta um turno de IA sem necessidade).
 - Manter o canal **apenas para coordenação operacional** — ex.: antes de restart/stop de nó stahc (ver seção abaixo), quando houver suspeita de atividade no outro lado.
-- Se usar: vine → unoserver `ssh unoserver 'cd /home/Dados/projetos/stahc && /home/sena/.opencode/bin/opencode run "<resumo>"'`; unoserver → vine `opencode-vine "<resumo>"` (atalho em `~/.local/bin`). Mensagem curta; o receptor não responde com outro notify (evita ping-pong).
+- Se usar: vine → unoserver `ssh unoserver 'cd /mnt/Dados/projetos/stahc && /home/sena/.opencode/bin/opencode run "<resumo>"'`; unoserver → vine `opencode-vine "<resumo>"` (atalho em `~/.local/bin`). Mensagem curta; o receptor não responde com outro notify (evita ping-pong).
 
 ## Postura de consultoria
 
@@ -112,14 +112,14 @@ ssh unoserver 'echo ok'      # porta 4845 via ~/.ssh/config do vine
 
 ```bash
 # montar manualmente
-sshfs vine:/home/Dados/projetos/stahc /home/Dados/projetos/stahc \
+sshfs vine:/mnt/Dados/projetos/stahc /mnt/Dados/projetos/stahc \
   -o reconnect,ServerAliveInterval=15,ServerAliveCountMax=3
 
 # verificar
-ls /home/Dados/projetos/stahc    # deve mostrar 00-doc, 00-install, scripts/bin, msn-, AGENTS.md
+ls /mnt/Dados/projetos/stahc    # deve mostrar 00-doc, 00-install, scripts/bin, msn-, AGENTS.md
 
 # desmontar
-fusermount3 -u /home/Dados/projetos/stahc
+fusermount3 -u /mnt/Dados/projetos/stahc
 ```
 
 O mount também é automático no boot via `/etc/fstab` (linha `fuse.sshfs ... x-systemd.automount`) — só é acionado ao acessar a pasta.
@@ -129,7 +129,7 @@ O mount também é automático no boot via `/etc/fstab` (linha `fuse.sshfs ... x
 Canal dispensado para rotina; útil só para coordenação operacional.
 
 ```bash
-opencode-vine "responda apenas OK" /home/Dados/projetos/stahc
+opencode-vine "responda apenas OK" /mnt/Dados/projetos/stahc
 ```
 
 Depende de: `ssh vine` funcionando (porta 22) + `~/.opencode/bin/opencode` no vine + provider logado no vine (`~/.opencode/bin/opencode providers`).
@@ -225,7 +225,7 @@ Documentado em 18/dez/2026 após depurar a assimetria "vine verde, uno vermelho"
 Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir nós stahc em paralelo com atividade no outro lado** — dois lados reiniciando juntos causaram iface TUN morta e bind conflict (incidente já ocorrido 3x).
 
 - Antes de qualquer `restart`/`stop`/`start` de nó stahc, verificar se o outro lado está ativo (`ssh <host> 'pgrep -af stahc'`) e, havendo dúvida, avisar via opencode antes de prosseguir.
-- Nunca rodar o mesmo nó a partir de diretórios diferentes (`stahc.new`, `stahc-v011`, `/tmp/stahc`) — usar sempre `/home/Dados/projetos/stahc`.
+- Nunca rodar o mesmo nó a partir de diretórios diferentes (`stahc.new`, `stahc-v011`, `/tmp/stahc`) — usar sempre `/mnt/Dados/projetos/stahc`.
 - **Sempre que lançar/reiniciar o stahc, fazer nos dois lados**: vine (`join` stahc3) e unoserver (`seed` stahc0) — nunca só um.
 - Após qualquer mudança de nó, anotar aqui ou no commit: qual nó, ação, resultado.
 
@@ -236,4 +236,4 @@ Os nós usam interface TUN + bind de porta. **Nunca reiniciar, parar ou subir n�
 | `ls stahc` vazio/trava | SSHFS desmontado ou vine offline | Passos 1–3 |
 | `ssh <host>` falha | sshd fora do ar ou porta errada | vine→unoserver: porta 4845 + `~/.ssh/config` do vine; unoserver→vine: porta 22 padrão |
 | `opencode-vine` falha | SSH ou provider do opencode no vine | `ssh vine 'echo ok'` e teste `ssh vine '~/.opencode/bin/opencode run "ok"'` |
-| Editar arquivo dá "Permission denied" | arquivo root-owned no vine (Devin roda como root lá) | no vine: `sudo chown -R sena:sena /home/Dados/projetos/stahc` |
+| Editar arquivo dá "Permission denied" | arquivo root-owned no vine (Devin roda como root lá) | no vine: `sudo chown -R sena:sena /mnt/Dados/projetos/stahc` |

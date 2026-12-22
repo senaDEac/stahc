@@ -133,7 +133,7 @@ setsid env \
   LIBGL_ALWAYS_SOFTWARE=1 \
   GDK_BACKEND=x11 \
   STAHC_WEB_ADDR="${WEB_ADDR}" \
-  /home/Dados/projetos/stahc/bin/stahc-uno seed \
+  /mnt/Dados/projetos/stahc/bin/stahc-uno seed \
     -name stahc0 \
     -priv "$STAHC_PRIV" \
     -listen 51820 \

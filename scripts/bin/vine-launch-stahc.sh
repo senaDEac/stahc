@@ -70,7 +70,7 @@ sudo ip link delete stahc3 2>/dev/null || true
 sleep 1
 
 # Garante diretórios existem
-mkdir -p "${STATE_DIR}" /home/Dados/projetos/stahc/bin
+mkdir -p "${STATE_DIR}" /mnt/Dados/projetos/stahc/bin
 
 # Verifica se arquivo de state existe
 if [[ ! -f "${STATE_FILE}" ]]; then
@@ -83,7 +83,7 @@ echo "✅ State file encontrado"
 # Relança o nó join stahc3 com -ui (sudo p/ interface TUN).
 # HOME não é exportado: o nó roda como root e usa /root/.config/stahc
 # (identidade/contatos do membro) — a sessão gráfica vai só nos filhos.
-cd /home/Dados/projetos/stahc
+cd /mnt/Dados/projetos/stahc
 sudo setsid nohup env \
   DISPLAY="${DISPLAY}" \
   XAUTHORITY="${XAUTHORITY}" \

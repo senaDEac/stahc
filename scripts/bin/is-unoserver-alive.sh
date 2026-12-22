@@ -86,7 +86,7 @@ alert_user() {
     local MSG="$1" BG="$2" URG="${3:-normal}"
     # Roda como sena para ter acesso a sessao grafica (script roda como root)
     sudo -u sena env DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-/home/sena/.Xauthority}" \
-        python3 /home/Dados/projetos/scripts/bin/unoserver-alert.py "$MSG" "$BG" &
+        python3 /mnt/Dados/projetos/scripts/bin/unoserver-alert.py "$MSG" "$BG" &
     sudo -u sena env DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-/home/sena/.Xauthority}" \
         notify-send -u "$URG" -a "UnoServer Monitor" "$MSG" 2>/dev/null
 }

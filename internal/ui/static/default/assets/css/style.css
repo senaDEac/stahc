@@ -360,6 +360,9 @@ body {
   letter-spacing: -0.2px;
   margin: 0;
   outline: none;
+  border: 2px solid #dc3545;
+  padding: 2px 4px;
+  border-radius: 4px;
 }
 
 .user-name:focus {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="/home/Dados/projetos/stahc"
+ROOT_DIR="/mnt/Dados/projetos/stahc"
 BIN_DIR="${ROOT_DIR}/bin"
 CMD_DIR="${ROOT_DIR}/cmd/stahc"
 
