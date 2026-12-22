@@ -299,10 +299,27 @@ bindInlineEdit($('#me-psm-text'), 'psm', 'online na malha stahc');
 
 /* ===== foto de perfil (clique → escolher → zoom/arraste → salvar) ===== */
 const AVATAR_FRAME_KEY = 'stahc-avatar-frame';
-function loadAvatarFrame() {
+async function loadAvatarFrame() {
+  // servidor é a fonte (localStorage do webview é volátil); cache local como fallback
+  try {
+    const r = await fetch('/api/avatar-frame');
+    if (r.ok) {
+      const v = await r.json();
+      if (v && v.zoom) return v;
+    }
+  } catch (e) {}
   try { return JSON.parse(localStorage.getItem(AVATAR_FRAME_KEY) || 'null'); } catch (e) { return null; }
 }
-function openAvatarEditor(file, onSave) {
+function saveAvatarFrame(zoom, fx, fy) {
+  const v = { zoom, fx, fy };
+  try { localStorage.setItem(AVATAR_FRAME_KEY, JSON.stringify(v)); } catch (e) {}
+  fetch('/api/avatar-frame', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(v),
+  }).catch(() => {});
+}
+function openAvatarEditor(file, onSave, saved) {
   const V = 200;          // viewport do editor
   const OUT = 256;        // resolução final enviada ao servidor
   const img = new Image();
@@ -322,7 +339,6 @@ function openAvatarEditor(file, onSave) {
       oy = Math.min(0, Math.max(V - h, oy));
     };
     // restaura o último enquadramento salvo (zoom + centro normalizado)
-    const saved = loadAvatarFrame();
     if (saved && saved.zoom >= 1 && saved.zoom <= 4) {
       zoom = saved.zoom;
       const { w, h } = dims();
@@ -366,6 +382,18 @@ function openAvatarEditor(file, onSave) {
       draw();
     };
     tools.appendChild(mkTool('zoom-out', 'Diminuir zoom', () => stepZoom(-0.25)));
+    const slider = document.createElement('input');
+    slider.type = 'range'; slider.min = '1'; slider.max = '4'; slider.step = '0.05';
+    slider.value = String(zoom); slider.style.cssText = 'flex:1;min-width:80px';
+    slider.title = 'Tamanho do zoom';
+    slider.oninput = () => {
+      const { fx, fy } = centerFrac();
+      zoom = parseFloat(slider.value);
+      const { w, h } = dims();
+      ox = V / 2 - fx * w; oy = V / 2 - fy * h;
+      clamp(); draw();
+    };
+    tools.appendChild(slider);
     tools.appendChild(mkTool('zoom-in', 'Aumentar zoom', () => stepZoom(0.25)));
     tools.appendChild(mkTool('reset-frame', 'Recentralizar', resetFrame));
 
@@ -378,7 +406,8 @@ function openAvatarEditor(file, onSave) {
     const close = () => ov.remove();
     const save = () => {
       // persiste o enquadramento para a próxima foto/edição
-      try { localStorage.setItem(AVATAR_FRAME_KEY, JSON.stringify({ zoom, ...centerFrac() })); } catch (e) {}
+      const { fx, fy } = centerFrac();
+      saveAvatarFrame(zoom, fx, fy);
       const out = document.createElement('canvas');
       out.width = out.height = OUT;
       const f = OUT / V;
@@ -419,10 +448,11 @@ function openAvatarEditor(file, onSave) {
   document.body.appendChild(input);
   img.style.cursor = 'pointer';
   img.onclick = () => input.click();
-  input.onchange = () => {
+  input.onchange = async () => {
     const f = input.files && input.files[0];
     input.value = '';
     if (!f) return;
+    const frame = await loadAvatarFrame();
     openAvatarEditor(f, async (blob) => {
       try {
         const res = await fetch('/api/avatar', { method: 'POST', body: blob });
@@ -431,7 +461,7 @@ function openAvatarEditor(file, onSave) {
       } catch (e) {
         alert('falha ao enviar foto: ' + e.message);
       }
-    });
+    }, frame);
   };
 })();
 

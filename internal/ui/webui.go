@@ -446,6 +446,52 @@ func registerAPI(mux *http.ServeMux, srv *mesh.Server, bus *eventBus, myIP strin
 		}
 	})
 
+	// GET/POST /api/avatar-frame — último enquadramento da foto de
+	// perfil ({zoom, fx, fy}), persistido no storeDir. localStorage do
+	// webview é volátil; aqui sobrevive a restart.
+	mux.HandleFunc("/api/avatar-frame", func(w http.ResponseWriter, r *http.Request) {
+		dir := srv.StoreDir()
+		p := ""
+		if dir != "" {
+			p = filepath.Join(dir, "avatar-frame.json")
+		}
+		switch r.Method {
+		case http.MethodGet:
+			if p != "" {
+				if raw, err := os.ReadFile(p); err == nil {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write(raw)
+					return
+				}
+			}
+			writeJSON(w, http.StatusOK, map[string]any{})
+		case http.MethodPost:
+			if p == "" {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"erro": "storeDir não configurado"})
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+			raw, err := io.ReadAll(r.Body)
+			if err != nil || len(raw) == 0 {
+				badRequest(w, "body vazio")
+				return
+			}
+			var v map[string]any
+			if err := json.Unmarshal(raw, &v); err != nil {
+				badRequest(w, "json inválido")
+				return
+			}
+			out, _ := json.Marshal(v)
+			if err := os.WriteFile(p, out, 0o600); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"erro": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]string{"ok": "true"})
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	})
+
 	mux.HandleFunc("/api/history", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
