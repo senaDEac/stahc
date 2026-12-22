@@ -68,8 +68,9 @@ ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
   || { sleep 5; ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
        'bash /mnt/Dados/projetos/stahc/scripts/bin/uno-launch-stahc.sh' >/dev/null 2>&1; } \
   || { echo "❌ relançamento uno falhou"; exit 1; }
-# heartbeat/presença precisa de alguns segundos após o relançamento
-sleep 12
+# heartbeat/presença/WG precisam de tempo após o relançamento —
+# o seed (uno) sobe mais devagar que o join; 12s já flakou 2x
+sleep 30
 
 echo "== 5/5 verify final =="
 bash scripts/bin/stahc-verify.sh
