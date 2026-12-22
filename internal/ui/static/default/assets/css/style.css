@@ -305,6 +305,7 @@ body {
     rgba(241, 248, 255, 0.92) 100%
   );
   border-bottom: 1px solid #b6cde2;
+  border: 2px solid green;
   gap: 12px;
 }
 
@@ -613,7 +614,7 @@ body {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: #ffd0d0;
+  background: #ffffff;
   border: 2px solid red;
   overflow: hidden;
 }
