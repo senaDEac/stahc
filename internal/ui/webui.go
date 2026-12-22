@@ -49,7 +49,13 @@ func RunChat(srv *mesh.Server, myIP string) {
 	pm := newPaneManager()
 	registerAPI(mux, srv, bus, myIP, pm)
 	registerToasts(srv, pm)
-	mux.Handle("/", http.FileServer(http.FS(staticFS)))
+	// WebKitGTK cacheia assets em disco (~/.cache/<shell>) e pode servir
+	// CSS/JS velho sem revalidar — no-cache força revalidação (304 barato).
+	fileServer := http.FileServer(http.FS(staticFS))
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		fileServer.ServeHTTP(w, r)
+	}))
 
 	addr := os.Getenv("STAHC_WEB_ADDR")
 	if addr == "" {
