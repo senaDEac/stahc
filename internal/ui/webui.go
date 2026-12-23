@@ -50,7 +50,7 @@ func RunChat(srv *mesh.Server, myIP string) string {
 	mux := http.NewServeMux()
 	pm := newPaneManager()
 	registerAPI(mux, srv, bus, myIP, pm)
-	registerAuth(mux)
+	registerAuth(mux, srv)
 	registerToasts(srv, pm)
 	// WebKitGTK cacheia assets em disco (~/.cache/<shell>) e pode servir
 	// CSS/JS velho sem revalidar — no-cache força revalidação (304 barato).
@@ -85,9 +85,7 @@ func RunChat(srv *mesh.Server, myIP string) string {
 	// Sem ele o verify não consegue ler /api/state após o login gate.
 	if dir, err := crypto.Dir(); err == nil {
 		if tok := newSessionToken(); tok != "" {
-			authSessions.Lock()
-			authSessions.m[tok] = time.Now().Add(30 * 24 * time.Hour)
-			authSessions.Unlock()
+			registerSession(tok, true)
 			_ = os.WriteFile(filepath.Join(dir, "ui-session"), []byte(tok), 0o600)
 		}
 	}

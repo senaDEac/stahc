@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"stahc/internal/mesh"
 )
 
 //go:embed auth.dat
@@ -64,10 +66,18 @@ var credsOnce = sync.OnceValue(func() credentials {
 
 const authCookie = "stahc_auth"
 
+type authSession struct {
+	exp time.Time
+	// bootstrap = token de <storeDir>/ui-session: pode autenticar via
+	// /api/login {"bootstrap": tok} (uso do verify p/ checar presença
+	// sem manusear a senha). Não vira cookie — é server-side only.
+	bootstrap bool
+}
+
 var authSessions = struct {
 	sync.Mutex
-	m map[string]time.Time
-}{m: map[string]time.Time{}}
+	m map[string]authSession
+}{m: map[string]authSession{}}
 
 func newSessionToken() string {
 	b := make([]byte, 32)
@@ -77,6 +87,15 @@ func newSessionToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
+func registerSession(tok string, bootstrap bool) {
+	if tok == "" {
+		return
+	}
+	authSessions.Lock()
+	authSessions.m[tok] = authSession{exp: time.Now().Add(30 * 24 * time.Hour), bootstrap: bootstrap}
+	authSessions.Unlock()
+}
+
 func hasSession(r *http.Request) bool {
 	c, err := r.Cookie(authCookie)
 	if err != nil || c.Value == "" {
@@ -84,11 +103,16 @@ func hasSession(r *http.Request) bool {
 	}
 	authSessions.Lock()
 	defer authSessions.Unlock()
-	exp, ok := authSessions.m[c.Value]
-	if !ok || time.Now().After(exp) {
-		return false
-	}
-	return true
+	sess, ok := authSessions.m[c.Value]
+	return ok && time.Now().Before(sess.exp)
+}
+
+// validBootstrapToken confere se tok é uma sessão bootstrap viva.
+func validBootstrapToken(tok string) bool {
+	authSessions.Lock()
+	defer authSessions.Unlock()
+	sess, ok := authSessions.m[tok]
+	return ok && sess.bootstrap && time.Now().Before(sess.exp)
 }
 
 func authGate(next http.Handler) http.Handler {
@@ -107,8 +131,11 @@ func authGate(next http.Handler) http.Handler {
 	})
 }
 
-// registerAuth adiciona /api/login e /api/auth ao mux.
-func registerAuth(mux *http.ServeMux) {
+// registerAuth adiciona /api/login e /api/auth ao mux. Login ok
+// marca a UI como autenticada no mesh — o heartbeat passa a anunciar
+// Online:true com o perfil persistido (antes disso o nó aparece
+// offline p/ os peers).
+func registerAuth(mux *http.ServeMux, srv *mesh.Server) {
 	mux.HandleFunc("/api/auth", func(w http.ResponseWriter, r *http.Request) {
 		if hasSession(r) {
 			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -122,12 +149,26 @@ func registerAuth(mux *http.ServeMux) {
 			return
 		}
 		var in struct {
-			User     string `json:"user"`
-			Pass     string `json:"pass"`
-			Remember bool   `json:"remember"`
+			User      string `json:"user"`
+			Pass      string `json:"pass"`
+			Remember  bool   `json:"remember"`
+			Bootstrap string `json:"bootstrap"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"erro": "json inválido"})
+			return
+		}
+		// Login por token bootstrap (ui-session, root-only): marca a
+		// UI autenticada sem expor a senha — usado pelo verify para
+		// checar presença verde sem credencial em script.
+		if in.Bootstrap != "" {
+			if validBootstrapToken(in.Bootstrap) {
+				srv.SetUIAuthed(true)
+				writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+				return
+			}
+			time.Sleep(400 * time.Millisecond)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"erro": "token inválido"})
 			return
 		}
 		c := credsOnce()
@@ -139,9 +180,7 @@ func registerAuth(mux *http.ServeMux) {
 			return
 		}
 		tok := newSessionToken()
-		authSessions.Lock()
-		authSessions.m[tok] = time.Now().Add(30 * 24 * time.Hour)
-		authSessions.Unlock()
+		registerSession(tok, false)
 		http.SetCookie(w, &http.Cookie{
 			Name:     authCookie,
 			Value:    tok,
@@ -156,6 +195,7 @@ func registerAuth(mux *http.ServeMux) {
 				return 0
 			}(),
 		})
+		srv.SetUIAuthed(true)
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
 }

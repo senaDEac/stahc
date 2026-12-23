@@ -168,6 +168,21 @@ grep -q 'authGate' internal/ui/webui.go \
   && grep -q 'loginIn' internal/ui/static/default/login.html \
   && ok "authGate + auth.dat embutido + fade CSS no código" \
   || bad "peças do login gate ausentes no fonte"
+# Presença só fica verde após login na UI (uiAuthed). O verify
+# autentica via token bootstrap (ui-session) — senha nunca em script.
+# warn (não bad): binário anterior ao bootstrap-login ainda não tem
+# o endpoint; a checagem de presença seguinte é quem reprova de vez.
+vb=$(curl -s -o /dev/null -m 3 -w '%{http_code}' -X POST \
+  -H 'Content-Type: application/json' -d "{\"bootstrap\":\"$VTOK\"}" \
+  http://127.0.0.1:38306/api/login)
+[ "$vb" = "200" ] \
+  && ok "vine: bootstrap login (UI autenticada → presença online)" \
+  || warn "vine: bootstrap login → $vb (binário antigo? nó pode ficar offline p/ peers)"
+ub=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  "curl -s -o /dev/null -m 3 -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{\"bootstrap\":\"${UTOK}\"}' http://127.0.0.1:${UNO_UI_PORT}/api/login" 2>/dev/null)
+[ "$ub" = "200" ] \
+  && ok "uno: bootstrap login (UI autenticada → presença online)" \
+  || warn "uno: bootstrap login → ${ub:-ssh falhou} (binário antigo? nó pode ficar offline p/ peers)"
 
 # ---------- 6. Persistência de posição+tamanho das janelas ----------
 # shell.geom.json deve ter, por pane, [x, y, w, h] (ou +flag de

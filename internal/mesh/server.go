@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -67,6 +68,26 @@ type Server struct {
 	profilesLoaded bool
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
+
+	// uiAuthed: a UI local passou pelo login — enquanto false, o
+	// heartbeat anuncia Online:false (presença = "offline" p/ peers)
+	// e o gossip periódico de updates fica suspenso.
+	uiAuthed atomic.Bool
+}
+
+// UIAuthed reporta se a UI local já autenticou nesta sessão do nó.
+func (s *Server) UIAuthed() bool { return s.uiAuthed.Load() }
+
+// SetUIAuthed marca a UI como autenticada (login ok). Na transição
+// false→true dispara sendPresenceAll para o peer ver o online na hora,
+// com o perfil persistido (alias/psm/status do alias.json).
+func (s *Server) SetUIAuthed(v bool) {
+	if s.uiAuthed.Swap(v) == v {
+		return
+	}
+	if v {
+		go s.sendPresenceAll()
+	}
 }
 
 // NewServer cria o servidor de malha. peersIniciais são configurados
@@ -982,9 +1003,11 @@ func (s *Server) RunHeartbeat(interval time.Duration) {
 		s.sweepPresence(timeout)
 		s.broadcastNewBlocks()
 		ticks++
-		if ticks%updateRebroadcastTicks == 0 {
+		if ticks%updateRebroadcastTicks == 0 && s.UIAuthed() {
 			// reanuncia a versão: peers que entraram depois do boot
-			// ou perderam o gossip inicial ainda ficam sabendo
+			// ou perderam o gossip inicial ainda ficam sabendo.
+			// Suspenso enquanto a UI não autenticou — UPDATE_PROPAGATE
+			// tocaria a presença do peer e furaria o "offline" do login.
 			s.BroadcastUpdates()
 		}
 	}
@@ -1002,7 +1025,7 @@ func (s *Server) sendPresenceAll() {
 		go func(ip string) {
 			var lastErr error
 			for _, a := range s.peerAddrs(ip) {
-				if err := sendPresenceAddr(s.self, a); err == nil {
+				if err := sendPresenceOnline(s.self, a, s.UIAuthed()); err == nil {
 					lastErr = nil
 					break
 				} else {
@@ -1095,7 +1118,7 @@ func (s *Server) answerDirectory(c *protocol.Conn) {
 	if s.self != nil {
 		selfEntry := &pb.PeerEntry{
 			Peer:   &pb.PeerInfo{WgPubkey: s.self.WgPubkey, IpFixo: s.myIP, IdPubkey: s.self.IdPubkey},
-			Online: true,
+			Online: s.UIAuthed(),
 		}
 		if hashes, err := asset.List(); err == nil {
 			selfEntry.Assets = hashes
