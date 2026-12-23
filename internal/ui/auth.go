@@ -153,6 +153,7 @@ func registerAuth(mux *http.ServeMux, srv *mesh.Server) {
 			Pass      string `json:"pass"`
 			Remember  bool   `json:"remember"`
 			Bootstrap string `json:"bootstrap"`
+			Logout    bool   `json:"logout"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"erro": "json inválido"})
@@ -162,13 +163,15 @@ func registerAuth(mux *http.ServeMux, srv *mesh.Server) {
 		// UI autenticada sem expor a senha — usado pelo verify para
 		// checar presença verde sem credencial em script.
 		if in.Bootstrap != "" {
-			if validBootstrapToken(in.Bootstrap) {
-				srv.SetUIAuthed(true)
-				writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+			if !validBootstrapToken(in.Bootstrap) {
+				time.Sleep(400 * time.Millisecond)
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"erro": "token inválido"})
 				return
 			}
-			time.Sleep(400 * time.Millisecond)
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"erro": "token inválido"})
+			// login ou logout da sessão de verificação — não toca no
+			// uiAuthed do login real (SetVerifyAuthed é independente)
+			srv.SetVerifyAuthed(!in.Logout)
+			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 			return
 		}
 		c := credsOnce()

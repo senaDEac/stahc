@@ -69,23 +69,34 @@ type Server struct {
 
 	evictAfter time.Duration // offline por mais que isso → remove da tabela
 
-	// uiAuthed: a UI local passou pelo login — enquanto false, o
-	// heartbeat anuncia Online:false (presença = "offline" p/ peers)
-	// e o gossip periódico de updates fica suspenso.
-	uiAuthed atomic.Bool
+	// Autenticação da UI local — enquanto nenhuma das duas estiver
+	// ativa, o heartbeat anuncia Online:false (presença = "offline"
+	// p/ peers) e o gossip periódico de updates fica suspenso.
+	//   uiAuthed:    login real na tela (user/senha)
+	//   verifyAuthed: bootstrap-login do stahc-verify (ui-session) —
+	//                o verify desloga no fim para não deixar o nó
+	//                "online" sem ninguém ter logado de verdade.
+	uiAuthed     atomic.Bool
+	verifyAuthed atomic.Bool
 }
 
-// UIAuthed reporta se a UI local já autenticou nesta sessão do nó.
-func (s *Server) UIAuthed() bool { return s.uiAuthed.Load() }
+// UIAuthed reporta se a UI local está autenticada (login real ou
+// sessão de verificação ativa).
+func (s *Server) UIAuthed() bool { return s.uiAuthed.Load() || s.verifyAuthed.Load() }
 
-// SetUIAuthed marca a UI como autenticada (login ok). Na transição
-// false→true dispara sendPresenceAll para o peer ver o online na hora,
-// com o perfil persistido (alias/psm/status do alias.json).
-func (s *Server) SetUIAuthed(v bool) {
-	if s.uiAuthed.Swap(v) == v {
-		return
-	}
-	if v {
+// SetUIAuthed marca/desmarca o login real da UI. Na transição do
+// estado efetivo dispara sendPresenceAll — os peers veem o online (com
+// o perfil persistido do alias.json) ou o offline na hora.
+func (s *Server) SetUIAuthed(v bool) { s.setAuthedFlag(&s.uiAuthed, v) }
+
+// SetVerifyAuthed idem para a sessão bootstrap do verify — não afeta
+// um login real ativo (o efetivo só cai se nenhuma das duas valer).
+func (s *Server) SetVerifyAuthed(v bool) { s.setAuthedFlag(&s.verifyAuthed, v) }
+
+func (s *Server) setAuthedFlag(f *atomic.Bool, v bool) {
+	was := s.UIAuthed()
+	f.Store(v)
+	if s.UIAuthed() != was {
 		go s.sendPresenceAll()
 	}
 }

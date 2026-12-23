@@ -319,6 +319,39 @@ sys.exit(0 if ok else 1)
   [ "$prof_rc" = "0" ] \
     && ok "perfil propagado (my_name + alias + flag avatar via PRESENCE)" \
     || bad "perfil não propagado: $prof"
+
+fi
+
+# logout via bootstrap → presença deve cair p/ offline na hora
+# (markOffline no receptor). Deixa os nós no estado natural:
+# "offline até alguém logar na UI de verdade". Se o usuário
+# estiver logado de verdade, uiAuthed segura o online — o
+# verifyAuthed saindo não derruba (SetVerifyAuthed é OR).
+curl -s -o /dev/null -m 3 -X POST -H 'Content-Type: application/json' \
+  -d "{\"bootstrap\":\"$VTOK\",\"logout\":true}" \
+  http://127.0.0.1:38306/api/login
+ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  "curl -s -o /dev/null -m 3 -X POST -H 'Content-Type: application/json' -d '{\"bootstrap\":\"${UTOK}\",\"logout\":true}' http://127.0.0.1:${UNO_UI_PORT}/api/login" \
+  >/dev/null 2>&1
+sleep 3
+vstate2=$(curl -sf -m 4 -H "$VC" http://127.0.0.1:38306/api/state 2>/dev/null)
+ustate2=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  "curl -sf -m 4 -H 'Cookie: stahc_auth=${UTOK}' http://127.0.0.1:${UNO_UI_PORT}/api/state" 2>/dev/null)
+if [ -n "$vstate2" ] && [ -n "$ustate2" ]; then
+  off=$(python3 -c '
+import json, sys
+v = json.loads(sys.argv[1]); u = json.loads(sys.argv[2])
+def sees(me, other):
+    return any(c.get("ip") == other["my_ip"] and c.get("present", c.get("online"))
+               for c in me.get("contacts", []))
+print("vine->uno:%s uno->vine:%s" % (sees(v,u), sees(u,v)))
+' "$vstate2" "$ustate2")
+  case "$off" in
+    *False*False*) ok "pós-logout bootstrap: presença offline nos dois sentidos ($off)" ;;
+    *) warn "pós-logout bootstrap: presença ainda online? $off (login real ativo ou propagação lenta)" ;;
+  esac
+else
+  warn "não foi possível reler /api/state p/ checar offline pós-logout"
 fi
 
 # ---------- 7b. Avatar propagado, file picker e toast de online ----------
