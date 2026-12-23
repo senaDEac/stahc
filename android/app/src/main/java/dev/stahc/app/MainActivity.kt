@@ -130,8 +130,13 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(StahcVpnService.PREFS, MODE_PRIVATE)
         val fromPrefs = prefs.getString(StahcVpnService.KEY_CONFIG, "")?.trim().orEmpty()
         if (fromPrefs.isNotEmpty()) return fromPrefs
-        val f = File(getExternalFilesDir(null), "stahc-config.json")
-        return if (f.exists()) f.readText().trim() else ""
+        // filesDir (interno): provisionável via `adb shell run-as
+        // dev.stahc.app` — /sdcard/Android/data é bloqueado pelo
+        // scoped storage para adb push.
+        val internal = File(filesDir, "stahc-config.json")
+        if (internal.exists()) return internal.readText().trim()
+        val external = File(getExternalFilesDir(null), "stahc-config.json")
+        return if (external.exists()) external.readText().trim() else ""
     }
 
     private fun onConnectClick() {
