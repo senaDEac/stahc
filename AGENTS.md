@@ -202,7 +202,7 @@ O verify (`scripts/bin/stahc-verify.sh`) valida (exit ≠ 0 se houver falha):
 - **paridade de estado**: a lista de grupos servida por `/api/state` deve ser idêntica nos dois nós — `groups.json` ausente no storeDir do uno faz o grupo existir no ACL mas não aparecer na UI (foi o caso do `geral` em 22/dez/2026);
 - **login gate**: `/api/state` sem cookie deve dar **401** nos dois nós e `login.html` deve responder 200; os curls autenticados do verify usam o token de `<storeDir>/ui-session` — se o token vier vazio, o nó está com binário antigo (sem gate);
 - **portabilidade**: cross-build `windows/amd64`, `darwin/arm64` e `android/arm64` (`CGO_ENABLED=0`) deve compilar — símbolo de outro GOOS sem build tag reprova (foi o caso do `consoleLoop`);
-- **encerramento do app**: `shell.py` tem `on_delete_contacts`+`contacts_suppressed` (diálogo Sair/Segundo plano) e `webui.go` tem `"/api/quit"` — sem teste vivo (POST mataria o nó); o ciclo quit→offline foi validado manualmente (nó morre → outro lado fica vermelho em ~45s).
+- **encerramento do app**: `shell.py` tem `on_delete_contacts` (diálogo "Deseja realmente sair?" — Cancelar vermelho / Sim verde via CSS `danger`/`confirm`; sem opção "Segundo plano") e `webui.go` tem `"/api/quit"`. No Sim: fecha os outros panes, mostra `deslogando.html`, POST /api/quit (BroadcastOffline + `os.Exit`) e `Gtk.main_quit` ~1s depois — o shell não espera os ~8s de "API fora do ar". Sem teste vivo (POST mataria o nó); o ciclo quit→offline foi validado manualmente.
 
 Regras derivadas:
 

@@ -3,7 +3,7 @@
 # Valida: git limpo, nós -ui nos dois lados, web UI no ar, shell único
 # por máquina, geom.json são, binários mais novos que o código-fonte,
 # presença bidirecional, overlay WireGuard com dados e o encerramento
-# do app (diálogo Sair/Segundo plano + /api/quit).
+# do app (diálogo "Deseja realmente sair?" + /api/quit).
 # Uso: bash scripts/bin/stahc-verify.sh   (roda no vine; uno via ssh)
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
@@ -428,13 +428,14 @@ ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
   && ok "uno: ip rule do ip_fixo do vine -> main (roteamento WG simétrico)" \
   || bad "uno: falta ip rule p/ fd7a:115c:a1e0::b436:3306 — retorno pode sair por tailscale0"
 
-# ---------- 9. Encerramento do app (diálogo Sair/Segundo plano) ----------
-# Fechar a janela de contatos deve perguntar; /api/quit deve existir
-# no código (o binário ser mais novo que webui.go já é checado acima).
+# ---------- 9. Encerramento do app (diálogo "Deseja realmente sair?") ----------
+# Fechar a janela de contatos deve perguntar (Cancelar/Sim); /api/quit
+# deve existir no código (o binário ser mais novo que webui.go já é
+# checado acima).
 hdr "encerramento do app"
 grep -q 'on_delete_contacts' internal/ui/shell.py \
-  && grep -q 'contacts_suppressed' internal/ui/shell.py \
-  && ok "shell.py tem diálogo Sair/Segundo plano na janela contacts" \
+  && grep -q 'Deseja realmente sair?' internal/ui/shell.py \
+  && ok "shell.py tem diálogo de saída na janela contacts" \
   || bad "shell.py sem diálogo de encerramento (on_delete_contacts)"
 grep -q '"/api/quit"' internal/ui/webui.go \
   && ok "/api/quit registrado em webui.go" \

@@ -262,60 +262,68 @@ def create(pid, pane):
 
 
 fails = 0
-contacts_suppressed = False
 last_focus = {}  # pid -> último "focus" do /api/ui/panes já aplicado
+
+# cores dos botões do diálogo de saída (Cancelar=vermelho, Sim=verde)
+_dlg_css = Gtk.CssProvider()
+_dlg_css.load_from_data(b"""
+button.danger  { background: #c0392b; color: #ffffff; }
+button.danger:hover  { background: #a93226; }
+button.confirm { background: #1e8449; color: #ffffff; }
+button.confirm:hover { background: #196f3d; }
+""")
+Gtk.StyleContext.add_provider_for_screen(
+    Gdk.Screen.get_default(), _dlg_css,
+    Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+)
 
 
 def on_delete_contacts(win, _event):
     # Fechar a janela principal = decisão: sair do app (nó morre,
-    # offline p/ todos) ou continuar em segundo plano (nó segue na
-    # malha, janela não reabre). Cancelar bloqueia o fechamento.
-    global contacts_suppressed
+    # offline p/ todos, memória liberada) ou cancelar o fechamento.
     dlg = Gtk.MessageDialog(
         win,
         Gtk.DialogFlags.MODAL,
         Gtk.MessageType.QUESTION,
         Gtk.ButtonsType.NONE,
-        "Sair do stahc?",
-    )
-    dlg.format_secondary_text(
-        "Sair encerra o nó — você fica offline para todos. "
-        "Segundo plano mantém o nó ativo sem janela."
+        "Deseja realmente sair?",
     )
     dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
-    dlg.add_button("Segundo plano", Gtk.ResponseType.NO)
-    dlg.add_button("Sair", Gtk.ResponseType.YES)
+    dlg.add_button("Sim", Gtk.ResponseType.YES)
+    dlg.get_widget_for_response(Gtk.ResponseType.CANCEL).get_style_context().add_class("danger")
+    dlg.get_widget_for_response(Gtk.ResponseType.YES).get_style_context().add_class("confirm")
     resp = dlg.run()
     dlg.destroy()
-    if resp == Gtk.ResponseType.YES:
-        # "Deslogando!": fecha todos os outros panes/janelas (inclui
-        # os cards de toast) via API e troca a página da janela de
-        # usuários por um spinner — sem "Connection refused" quando
-        # o nó morre. O shell sai sozinho ~8s depois sem API.
+    if resp != Gtk.ResponseType.YES:
+        return True
+    # "Deslogando!": fecha todos os outros panes/janelas (inclui
+    # os cards de toast) via API e troca a página da janela de
+    # usuários por um spinner — sem "Connection refused" quando
+    # o nó morre.
+    try:
+        for pid in http("/api/ui/panes").get("panes", {}):
+            if pid != "contacts":
+                try:
+                    http("/api/ui/closed", {"id": pid})
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    w = webs.get("contacts")
+    if w is not None:
         try:
-            for pid in http("/api/ui/panes").get("panes", {}):
-                if pid != "contacts":
-                    try:
-                        http("/api/ui/closed", {"id": pid})
-                    except Exception:
-                        pass
+            w.load_uri(api + "/deslogando.html")
         except Exception:
             pass
-        w = webs.get("contacts")
-        if w is not None:
-            try:
-                w.load_uri(api + "/deslogando.html")
-            except Exception:
-                pass
-        try:
-            http("/api/quit", {})
-        except Exception:
-            pass
-        return False
-    if resp == Gtk.ResponseType.NO:
-        contacts_suppressed = True
-        return False
-    return True
+    try:
+        http("/api/quit", {})
+    except Exception:
+        pass
+    # sai de tudo: o nó já recebeu /api/quit (os.Exit libera a
+    # memória do processo) — não esperar os ~8s de "API fora do
+    # ar" para o shell morrer; desloga a UI ~1s depois do spinner.
+    GLib.timeout_add(1000, Gtk.main_quit)
+    return False
 
 
 def sync():
@@ -334,8 +342,6 @@ def sync():
         return True
     for pid, pane in panes.items():
         if pid not in wins:
-            if pid == "contacts" and contacts_suppressed:
-                continue
             try:
                 create(pid, pane)
             except Exception:
