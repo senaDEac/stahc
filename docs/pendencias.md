@@ -165,7 +165,13 @@ o TUN + rotas, não a compilação:
 - **macOS**: sem `/dev/net/tun` para apps — utun via NetworkExtension
   (app extension, como o WireGuard.app) ou helper privilegiado;
   `ifconfig`/`route` no lugar do netlink. UI: `open` já existe.
-- **Android**: ver detalhes abaixo.
+- **Android**: **APK debug gerado** (22/dez/2026) — `scripts/bin/android-apk-build.sh`
+  faz gomobile bind (`mobile/stahc.go` → `stahc.Stahc.start/stop/running`)
+  + gradle. App em `android/` (Kotlin, VpnService + WebView, config JSON
+  editável na tela). Limitações: rotas dos peers entram no
+  `VpnService.Builder` no establish — **hot-add de peer novo exige
+  refazer o túnel**; `Configure`/`AddRoute` são no-op no Android
+  (`netlink_android.go`). Termux+root continua opção sem APK.
 - **iOS**: o mais restrito — `go build` não se aplica; o caminho é
   `gomobile bind` + NetworkExtension packet-tunnel-provider (extensão
   nativa Swift) + WKWebView. Sem `os/exec` no runtime (notify-send,

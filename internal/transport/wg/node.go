@@ -36,7 +36,12 @@ func NewNode(name string, privKeyB64 string, listenPort int) (*Node, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create tun: %w", err)
 	}
+	return newNodeFromDevice(name, tunDev, priv, listenPort)
+}
 
+// newNodeFromDevice configura o device WireGuard sobre um tun.Device
+// já criado (TUN do SO ou FD do VpnService no Android).
+func newNodeFromDevice(name string, tunDev tun.Device, priv []byte, listenPort int) (*Node, error) {
 	logger := device.NewLogger(device.LogLevelError, "stahc:"+name)
 	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), logger)
 

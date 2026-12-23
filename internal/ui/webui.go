@@ -28,10 +28,11 @@ import (
 //go:embed static
 var webAssets embed.FS
 
-// RunChat sobe a UI web local do nó (HTML/CSS/JS embutidos) e retorna.
-// O processo continua vivo pelo Serve/Wait do chamador; a UI escuta em
-// 127.0.0.1 por padrão (STAHC_WEB_ADDR pode trocar o bind/porta).
-func RunChat(srv *mesh.Server, myIP string) {
+// RunChat sobe a UI web local do nó (HTML/CSS/JS embutidos) e retorna
+// a URL base ("" se o listen falhou). O processo continua vivo pelo
+// Serve/Wait do chamador; a UI escuta em 127.0.0.1 por padrão
+// (STAHC_WEB_ADDR pode trocar o bind/porta).
+func RunChat(srv *mesh.Server, myIP string) string {
 	bus := newEventBus()
 	srv.SetChatHook(func(ev mesh.ChatEvent) {
 		bus.publish(ev)
@@ -42,7 +43,7 @@ func RunChat(srv *mesh.Server, myIP string) {
 	staticFS, err := fs.Sub(webAssets, "static/default")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ui web: %v\n", err)
-		return
+		return ""
 	}
 
 	mux := http.NewServeMux()
@@ -71,7 +72,7 @@ func RunChat(srv *mesh.Server, myIP string) {
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ui web: listen %s: %v\n", addr, err)
-		return
+		return ""
 	}
 	base := "http://" + ln.Addr().String()
 	pm.open("contacts", base+"/contacts.html", "stahc")
@@ -85,6 +86,7 @@ func RunChat(srv *mesh.Server, myIP string) {
 	if !startShell(base) {
 		openBrowser(base + "/")
 	}
+	return base
 }
 
 // eventBus faz fan-out dos ChatEvent para os clientes SSE conectados.

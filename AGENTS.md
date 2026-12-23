@@ -150,6 +150,7 @@ Apenas 4 scripts permanecem (pasta `scripts/` apagada exceto `bin/`):
 | `vine-launch-stahc.sh` | Launch nó `stahc3` (join) | Vine |
 | `uno-build-stahc.sh` | Build binário `stahc-uno` | UnoServer |
 | `android-build-stahc.sh` | Build binário `stahc-android` (android/arm64 p/ Termux) | Qualquer |
+| `android-apk-build.sh` | Gera `app-debug.apk` (gomobile bind + gradle) | Vine |
 | `uno-launch-stahc.sh` | Launch nó `stahc0` (seed) | UnoServer |
 
 **Padrões comuns:**
@@ -297,7 +298,7 @@ multi-plataforma; o gargalo é sempre TUN + rotas, nunca o core**
 | linux (desktop) | ✅ | `/dev/net/tun` + netlink | netlink + iprule | GTK shell |
 | windows/amd64 | ✅ | **falta**: wintun (dep já no go.mod) | **falta**: `netsh interface ipv6` | browser `rundll32` ✅ |
 | darwin amd64/arm64 | ✅ | **falta**: utun via NetworkExtension ou helper | **falta**: `ifconfig`/`route` | `open` ✅ |
-| android/arm64 | ✅ | Termux+root funciona; APK precisa VpnService fd → `CreateTUNFromFD` | VpnService.Builder (Java) | browser/`am` ✅ |
+| android/arm64 | ✅ | **APK debug OK**: VpnService fd → `wg.NewNodeFromFD` (`CreateUnmonitoredTUNFromFD`); `netlink_android.go` no-op (Builder configura rotas — hot-add de peer exige refazer túnel) | VpnService.Builder (Java) | WebView no app (`android/`) |
 | ios | via `gomobile bind` | NetworkExtension packet-tunnel-provider | idem | WKWebView no app |
 
 ### Regras para não errar ao avançar
@@ -322,5 +323,11 @@ multi-plataforma; o gargalo é sempre TUN + rotas, nunca o core**
   script `scripts/bin/android-build-stahc.sh` já existe — criar
   `windows-build`/`darwin-build` quando for a hora. iOS exige gomobile
   (não `go build` — exige cgo).
+- **gomobile bind** (já usado p/ o APK): precisa `~/go/bin` no PATH
+  (gobind), `ANDROID_HOME=/home/android-sdk`, `ANDROID_NDK_HOME=<sdk>/ndk/<ver>`
+  e `go get -tool golang.org/x/mobile/cmd/gobind` no módulo. Pacote
+  bindável: `stahc/mobile` (`Start(configJSON, tunFd, filesDir) → urlUI`,
+  `Stop()`, `Running()` — ver `mobile/stahc.go`). APK: `android/` +
+  `scripts/bin/android-apk-build.sh`.
 - **storeDir** = `$HOME/.config/stahc` do processo do nó (raiz nos
   dois desktops atuais); em mobile será o dir privado do app.
