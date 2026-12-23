@@ -29,6 +29,7 @@ class StahcVpnService : VpnService() {
         val config = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_CONFIG, null)
         if (config.isNullOrBlank()) {
+            sendBroadcast(Intent(ACTION_ERROR).putExtra(EXTRA_ERROR, "config vazia"))
             stopStahc()
             return START_NOT_STICKY
         }
@@ -59,7 +60,9 @@ class StahcVpnService : VpnService() {
         }
 
         val parcel = builder.establish() ?: run {
-            android.util.Log.e(TAG, "VpnService.establish() retornou null")
+            android.util.Log.e(TAG, "VpnService.establish() retornou null — VPN não autorizada ou outra VPN ativa")
+            sendBroadcast(Intent(ACTION_ERROR).putExtra(
+                EXTRA_ERROR, "VPN não autorizada ou outra VPN ativa"))
             stopStahc()
             return START_NOT_STICKY
         }

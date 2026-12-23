@@ -106,6 +106,12 @@ class MainActivity : Activity() {
         if (stahc.Stahc.running()) {
             statusText.text = "nó ativo — aguardando URL…"
         }
+
+        // Android 13+: notificação do foreground service precisa de
+        // permissão runtime — sem ela o serviço pode ser morto.
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+        }
     }
 
     private fun onConnectClick() {
@@ -143,6 +149,13 @@ class MainActivity : Activity() {
     private fun startVpn() {
         statusText.text = "subindo túnel…"
         connectBtn.text = "Desconectar"
+        // watchdog: se em 15s não veio URL nem erro, algo travou —
+        // provável consentimento VPN pendente ou establish() nulo.
+        webView.postDelayed({
+            if (webView.visibility != View.VISIBLE && stahc.Stahc.running().not()) {
+                statusText.text = "sem resposta do túnel — verifique a autorização VPN (logcat: StahcVpn)"
+            }
+        }, 15_000)
         startForegroundService(Intent(this, StahcVpnService::class.java)
             .setAction(StahcVpnService.ACTION_START))
     }
@@ -161,6 +174,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_VPN = 1
+        private const val REQ_NOTIF = 2
         private const val EXAMPLE_CONFIG = """{
   "name": "stahc-membro",
   "listen": 51820,
