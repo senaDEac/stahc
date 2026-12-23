@@ -372,7 +372,7 @@ def sync():
 # ícone do app: logo embutido no binário, servido pela API local.
 # Falha silenciosa — as janelas ficam com o ícone default do tema.
 try:
-    png = urllib.request.urlopen(api + "/assets/imgs/logo-chat-3d.png", timeout=5).read()
+    png = urllib.request.urlopen(api + "/assets/imgs/app-icon.png", timeout=5).read()
     stream = Gio.MemoryInputStream.new_from_data(png)
     pixbuf = GdkPixbuf.Pixbuf.new_from_stream(stream, None)
     if pixbuf is not None:
