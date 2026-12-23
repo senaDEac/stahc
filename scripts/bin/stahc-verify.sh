@@ -396,12 +396,13 @@ grep -q 'railToggle' "$J" && grep -q "classList.add('collapsed')" "$J" \
   && grep -q '\.collapsed' "$C" \
   && ok "coluna de abas retrátil e nasce fechada" \
   || bad "railToggle/collapsed ausente — coluna não retrai ou nasce aberta"
-# ícones: 5 slots, todos cinza (-off), sem xbox duplicado
+# ícones: 5 slots; "Contatos" ativo (ícone colorido) e os outros 4 cinza (-off)
 off=$(grep -cE 'tab-.*-off\.(svg|png)' "$H" || true)
-slots=$(grep -c 'class="tab-slot"' "$H" || true)
-[ "$off" = "5" ] && [ "$slots" = "5" ] \
-  && ok "5 ícones cinza (-off) na rail, sem duplicado" \
-  || bad "rail: off=$off slots=$slots (esperado 5/5)"
+slots=$(grep -c 'class="tab-slot' "$H" || true)
+active=$(grep -c 'class="tab-slot active"' "$H" || true)
+[ "$off" = "4" ] && [ "$slots" = "5" ] && [ "$active" = "1" ] \
+  && ok "rail: Contatos ativo, 4 ícones cinza (-off), sem duplicado" \
+  || bad "rail: off=$off slots=$slots active=$active (esperado 4/5/1)"
 # caixa de usuários elástica: inner-frame é flex coluna
 grep -A5 'contacts-ui .wlm-inner-frame' "$C" | grep -q 'flex-direction: column' \
   && ok "caixa de usuários elástica (inner-frame flex)" \

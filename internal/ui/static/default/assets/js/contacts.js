@@ -565,13 +565,11 @@ function openImagePicker(onFile) {
   };
 })();
 
-/* ===== abas laterais (visual) ===== */
+/* ===== abas laterais: só "Contatos" é real; demais desabilitadas ===== */
 (function initTabs() {
-  document.querySelectorAll('.tab-slot').forEach((t) => {
-    t.onclick = () => {
-      document.querySelectorAll('.tab-slot').forEach((x) => x.classList.remove('active'));
-      t.classList.add('active');
-    };
+  document.querySelectorAll('.tab-slot').forEach((t, i) => {
+    if (i === 0) { t.classList.add('active'); return; }
+    t.classList.add('disabled');
   });
 })();
 

@@ -607,6 +607,9 @@ body {
 
 .tab-slot:hover { background: rgba(255, 255, 255, 0.55); }
 
+.tab-slot.disabled { cursor: default; }
+.tab-slot.disabled:hover { background: transparent; }
+
 .tab-slot.active {
   background: #ffffff;
   border-top: 1px solid #a8c2db;
