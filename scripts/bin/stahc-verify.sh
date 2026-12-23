@@ -144,6 +144,31 @@ ugroups=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
   && ok "grupos idênticos nos dois nós ($vgroups)" \
   || bad "grupos divergem: vine=$vgroups uno=$ugroups (groups.json ausente no storeDir do uno?)"
 
+# ---------- 5c. Login gate (/api/* exige sessão) ----------
+# Sem cookie → 401; com o token de bootstrap (ui-session) → 200.
+# A senha não aparece aqui: vive só no auth.dat embutido no binário.
+hdr "login gate"
+vcode=$(curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:38306/api/state)
+[ "$vcode" = "401" ] \
+  && ok "vine: /api/state sem cookie → 401" \
+  || bad "vine: /api/state sem cookie retornou $vcode (gate ausente?)"
+ucode=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  "curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:${UNO_UI_PORT}/api/state" 2>/dev/null)
+[ "$ucode" = "401" ] \
+  && ok "uno: /api/state sem cookie → 401" \
+  || bad "uno: /api/state sem cookie retornou ${ucode:-ssh falhou} (gate ausente?)"
+for t in VTOK UTOK; do
+  [ -n "${!t}" ] && ok "token ui-session presente ($t)" \
+    || bad "ui-session vazio ($t) — nó sem login gate novo?"
+done
+curl -s -o /dev/null -m 3 -w '%{http_code}' http://127.0.0.1:38306/login.html \
+  | grep -q 200 && ok "login.html servido" || bad "login.html sem resposta"
+grep -q 'authGate' internal/ui/webui.go \
+  && grep -q 'go:embed auth.dat' internal/ui/auth.go \
+  && grep -q 'loginIn' internal/ui/static/default/login.html \
+  && ok "authGate + auth.dat embutido + fade CSS no código" \
+  || bad "peças do login gate ausentes no fonte"
+
 # ---------- 6. Persistência de posição+tamanho das janelas ----------
 # shell.geom.json deve ter, por pane, [x, y, w, h] (ou +flag de
 # maximizado): coordenadas em faixa sã e tamanho >= piso absoluto.
