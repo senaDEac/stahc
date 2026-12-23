@@ -33,7 +33,9 @@ func registerToasts(srv *mesh.Server, pm *paneManager) {
 	// dedup por pane aberto nem cooldown (o evento é raro e sempre
 	// deve avisar).
 	srv.SetPresenceHook(func(ip string) {
-		if !isContact(srv, ip) {
+		// sem login na UI não há avisos: máquina "deslogada" não deve
+		// empilhar toasts nem tocar som quando um contato volta online
+		if !srv.UIAuthed() || !isContact(srv, ip) {
 			return
 		}
 		id := fmt.Sprintf("toast:online:%s:%d", ip, onlineSeq.Add(1))
@@ -44,7 +46,7 @@ func registerToasts(srv *mesh.Server, pm *paneManager) {
 
 	// Toast de mensagem recebida
 	srv.SetMessageHook(func(ev mesh.ChatEvent) {
-		if ev.Texto == "" || ev.De == "" {
+		if !srv.UIAuthed() || ev.Texto == "" || ev.De == "" {
 			return
 		}
 		conv := ev.De

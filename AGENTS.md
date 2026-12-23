@@ -250,6 +250,7 @@ Nome de exibição, recado pessoal (PSM) e status (Disponível/Ocupado/Ausente/I
 - `presenceHook` no mesh dispara em duas transições: **offline→online** (`setOnline`) e **Invisível→visível** com peer online (`addPeer`, detecta troca de `PeerInfo.status`). Invisível NÃO anuncia entrada — `setOnline` suprime o hook quando `peerStatus == "Invisível"`.
 - `registerToasts` (internal/ui/toast.go) abre `/toast.html` com **id único por evento** (`toast:online:<ip>:<seq>`) — cada retorno empilha um card novo e toca uh-oh, sem cooldown e sem dedup por pane aberto (os dois comeram retornos repetidos; corrigido).
 - Só dispara para ip da agenda local (`isContact`) — peers da malha que não são contatos não avisam.
+- **Gate de login**: os dois hooks de `registerToasts` (presença e mensagem) retornam cedo quando `!srv.UIAuthed()` — nó sem login na UI não emite toast nem som de nenhum tipo (o heartbeat já anuncia offline, então o cenário é "acabei de logar aqui, o outro lado ainda está na tela de login").
 
 ## Janela de contatos — layout (estado em 22/dez/2026)
 
