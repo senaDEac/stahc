@@ -12,10 +12,8 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-gi.require_version("GdkPixbuf", "2.0")
-gi.require_version("Gio", "2.0")
 gi.require_version("WebKit2", "4.1")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, WebKit2  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 
 api = sys.argv[1].rstrip("/")
 # compositing desativado (WEBKIT_DISABLE_COMPOSITING_MODE=1 — p.ex. VMs
@@ -168,6 +166,13 @@ def create(pid, pane):
     global order
     toast = pid.startswith("toast:")
     win = Gtk.Window(title=pane.get("title") or "stahc")
+    # WM_CLASS fixo p/ o muffin/Cinnamon casar a janela com o
+    # stahc.desktop (StartupWMClass=stahc) e mostrar o ícone do tema —
+    # _NET_WM_ICON pixmap não é exportado por este GTK.
+    try:
+        win.set_wmclass("stahc", "stahc")
+    except Exception:
+        pass
     if not NO_COMP:
         if vis := win.get_screen().get_rgba_visual():
             win.set_visual(vis)
@@ -369,14 +374,12 @@ def sync():
     return True
 
 
-# ícone do app: logo embutido no binário, servido pela API local.
-# Falha silenciosa — as janelas ficam com o ícone default do tema.
+# ícone do app: "stahc" do tema hicolor (/usr/share/icons — instalado
+# pelo deploy). set_default_icon com pixbuf NÃO exporta _NET_WM_ICON
+# neste GTK (testado: a prop fica ausente e a taskbar mostra vazio);
+# icon name resolve via tema e funciona.
 try:
-    png = urllib.request.urlopen(api + "/assets/imgs/app-icon.png", timeout=5).read()
-    stream = Gio.MemoryInputStream.new_from_data(png)
-    pixbuf = GdkPixbuf.Pixbuf.new_from_stream(stream, None)
-    if pixbuf is not None:
-        Gtk.Window.set_default_icon(pixbuf)
+    Gtk.Window.set_default_icon_name("stahc")
 except Exception:
     pass
 

@@ -10,13 +10,18 @@ set -u
 # glass/backdrop-filter do CSS não funciona aqui; no vine com GPU boa não
 # é preciso). O nó herda este env e repassa ao shell via runuser/env.
 export WEBKIT_DISABLE_COMPOSITING_MODE=1
+# sessão gráfica do usuário é xrdp :10 (Remmina); :0 é o X do lightdm/root
+# e não aceita a auth do sena — janela aberta lá fica invisível
+export DISPLAY=${STAHC_DISPLAY:-:10}
+export XAUTHORITY=/home/sena/.Xauthority
+export XDG_RUNTIME_DIR=/tmp/xdg-root
 SECRETS=/home/sena/.config/stahc/seed-uno.secrets
 [ -f "$SECRETS" ] || { echo "falta $SECRETS"; exit 1; }
 # shellcheck disable=SC1090
 . "$SECRETS"
 pkill -f '/tmp/stahc seed' 2>/dev/null
 sleep 2
-setsid env DISPLAY=:0 XAUTHORITY=/home/sena/.Xauthority XDG_RUNTIME_DIR=/tmp/xdg-root \
+setsid env DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
   /tmp/stahc seed \
   -name stahc0 \
   -priv "$STAHC_PRIV" \
