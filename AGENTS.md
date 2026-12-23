@@ -259,6 +259,15 @@ Nome de exibição, recado pessoal (PSM) e status (Disponível/Ocupado/Ausente/I
 - **Borda Transparente**: toda a extensão mais externa da janela de contatos — as linhas `#cccccc` do perímetro (`.wlm-window` `border-top/left/right-color` + `box-shadow: inset 0 -1px 0 #cccccc` inferior) mais os **12px internos** (`padding-bottom` do `.wlm-window`). O conteúdo (`.wlm-inner-frame` e filhos) começa depois dessa faixa. A linha branca interna é o `border-bottom: 2px solid #fff` do `.wlm-inner-frame`, ~10px abaixo do fim do `.wlm-body` (via `margin-bottom: 8px`). Cantos inferiores arredondados: `.wlm-window` 18px, `.wlm-inner-frame` 14px. Abaixo da linha inferior: `border-bottom: 5px solid transparent` (transparência real até o desktop, exige `background-clip: padding-box` senão o vidro pinta embaixo). As bordas de debug coloridas (laranja/verde/amarela/vermelha) foram **removidas** em 22/dez/2026 — não recriar sem pedido.
 - **Cache do webview**: o WebKitGTK persiste cache em `~/.cache/stahc-shell-0.py/` e pode servir CSS velho — `webui.go` responde `Cache-Control: no-cache` em todos os assets. Se a UI "não mudar", verificar esse cache e o WebKitWebProcess (já renderizou preto com processo morto).
 
+## Login da UI (gate de autenticação — 23/dez/2026)
+
+- **Credenciais embutidas, nunca em config**: user/senha vivem em `internal/ui/auth.dat` — blob AES-256-GCM (`nonce||ct`) embutido via `go:embed`, chave = `sha256(authKeySeed)` com a seed constante em `internal/ui/auth.go`. Não criar `login.json` nem exibir credenciais na tela.
+- **Trocar usuário/senha**: `go run ./cmd/stahc-authgen -user X -pass 'Y'` (reescreve `auth.dat`; a seed do authgen é a mesma do auth.go) → rebuild + ship.
+- **Fluxo**: o pane "contacts" abre em `/login.html`; após `POST /api/login` ok, a mesma janela navega para `/contacts.html` (fade-out/in no próprio CSS). Checkbox "lembrar" = cookie `stahc_auth` com Max-Age 30d; sem ele é cookie de sessão. Sessões são **em memória** — restart do nó pede login de novo mesmo com "lembrar".
+- **Gate**: `authGate` (webui.go) exige cookie válido em todo `/api/*`, EXCETO `/api/login`, `/api/auth`, `/api/quit` e o prefixo `/api/ui/` (shell GTK/toasts não têm cookie). JS `api()` dos 3 bundles redireciona p/ `/login.html` em 401.
+- **Bootstrap p/ verify**: o nó grava um token de sessão em `<storeDir>/ui-session` (0600) a cada boot; `stahc-verify.sh` lê via `sudo -n cat /root/.config/stahc/ui-session` (e via ssh no uno) e autentica os curls com `Cookie: stahc_auth=<token>` — a senha nunca aparece em script.
+- **Android**: `MainActivity` carrega `/login.html` (mesmo gate); o `.aar` precisa ser regerado (`scripts/bin/android-apk-build.sh`) para embutir o auth.dat novo.
+
 ## Contatos (agenda local — contacts.json)
 
 - **Formato**: `{"ips": ["alias|ip_fixo", "ip_fixo"]}` no storeDir. `contactIP()` extrai o ip após o último `|`.

@@ -77,6 +77,15 @@ done
 rm -rf /tmp/stahc-xbuild
 
 # ---------- 4. Vine: nó -ui, web, shell único ----------
+# Login gate: /api/* exige cookie de sessão. O nó grava um token de
+# bootstrap em <storeDir>/ui-session (0600, root) — o verify autentica
+# com ele em vez de manusear a senha (que vive só no auth.dat embutido).
+VTOK=$(sudo -n cat /root/.config/stahc/ui-session 2>/dev/null || true)
+UTOK=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
+  'sudo -n cat /root/.config/stahc/ui-session 2>/dev/null' 2>/dev/null || true)
+VC="Cookie: stahc_auth=${VTOK}"
+UC="Cookie: stahc_auth=${UTOK}"
+
 hdr "vine (stahc3 join)"
 if pgrep -f 'bin/stahc-vine join' >/dev/null; then
   ok "processo stahc-vine join rodando"
@@ -85,7 +94,7 @@ if pgrep -f 'bin/stahc-vine join' >/dev/null; then
 else
   bad "stahc-vine join NÃO está rodando"
 fi
-curl -sf -m 3 http://127.0.0.1:38306/api/state >/dev/null \
+curl -sf -m 3 -H "$VC" http://127.0.0.1:38306/api/state >/dev/null \
   && ok "web UI responde em 127.0.0.1:38306" \
   || bad "web UI 38306 sem resposta"
 # conta só o python do shell (o wrapper runuser também casa no -f)
@@ -97,7 +106,7 @@ nsh=$(pgrep -u sena -fc 'python3 /tmp/stahc-shell.*38306' || true)
 UNO_UI_PORT=$(ssh -o ConnectTimeout=5 -o BatchMode=yes unoserver "pid=\$(pgrep -f '[s]tahc-uno seed' | head -1); port=\$(grep -oE 'http://127\.0\.0\.1:[0-9]+' /home/sena/stahc-uno-run.log 2>/dev/null | tail -1 | grep -oE '[0-9]+$' || true); if [ -z \"\$port\" ] && [ -n \"\$pid\" ]; then   port=\$(ss -tlnp 2>/dev/null | awk -v p=\"pid=\$pid,\" '\$0 ~ p {match(\$4, /:([0-9]+)$/, m); print m[1]; exit}'); fi; echo \"\$port\"" 2>/dev/null || true)
 UNO_UI_PORT=${UNO_UI_PORT:-38305}
 hdr "unoserver (stahc0 seed)"
-uno=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver "pgrep -af '[s]tahc-uno seed' | head -1; curl -sf -m 3 'http://127.0.0.1:${UNO_UI_PORT}/api/state' >/dev/null && echo WEB-OK || echo WEB-FAIL; echo \"shells:\$(pgrep -u sena -fc 'python3 /tmp/[s]tahc-shell.*${UNO_UI_PORT}' || true)\"" 2>/dev/null)
+uno=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver "pgrep -af '[s]tahc-uno seed' | head -1; curl -sf -m 3 -H 'Cookie: stahc_auth=${UTOK}' 'http://127.0.0.1:${UNO_UI_PORT}/api/state' >/dev/null && echo WEB-OK || echo WEB-FAIL; echo \"shells:\$(pgrep -u sena -fc 'python3 /tmp/[s]tahc-shell.*${UNO_UI_PORT}' || true)\"" 2>/dev/null)
 if [ -z "$uno" ]; then
   bad "ssh unoserver falhou ou sem resposta"
 else
@@ -126,10 +135,10 @@ remote_sum=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
 # dois lados); sem ele o grupo existe no ACL mas não aparece na UI.
 # Compara a lista servida pela API dos dois nós — deve ser idêntica.
 hdr "paridade de estado (uno)"
-vgroups=$(curl -sf -m 4 http://127.0.0.1:38306/api/state 2>/dev/null \
+vgroups=$(curl -sf -m 4 -H "$VC" http://127.0.0.1:38306/api/state 2>/dev/null \
   | python3 -c 'import json,sys; print(json.load(sys.stdin).get("groups"))' 2>/dev/null)
 ugroups=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
-  "curl -sf -m 4 http://127.0.0.1:${UNO_UI_PORT}/api/state" 2>/dev/null \
+  "curl -sf -m 4 -H 'Cookie: stahc_auth=${UTOK}' http://127.0.0.1:${UNO_UI_PORT}/api/state" 2>/dev/null \
   | python3 -c 'import json,sys; print(json.load(sys.stdin).get("groups"))' 2>/dev/null)
 [ -n "$vgroups" ] && [ "$vgroups" = "$ugroups" ] \
   && ok "grupos idênticos nos dois nós ($vgroups)" \
@@ -220,9 +229,9 @@ fi
 # heartbeat TCP ip_fixo:7777, com fallback p/ endpoint tailscale).
 hdr "presença bidirecional"
 # baixa os dois states e compara aqui
-vstate=$(curl -sf -m 4 http://127.0.0.1:38306/api/state 2>/dev/null)
+vstate=$(curl -sf -m 4 -H "$VC" http://127.0.0.1:38306/api/state 2>/dev/null)
 ustate=$(ssh -o ConnectTimeout=8 -o BatchMode=yes unoserver \
-  "curl -sf -m 4 http://127.0.0.1:${UNO_UI_PORT}/api/state" 2>/dev/null)
+  "curl -sf -m 4 -H 'Cookie: stahc_auth=${UTOK}' http://127.0.0.1:${UNO_UI_PORT}/api/state" 2>/dev/null)
 if [ -z "$vstate" ] || [ -z "$ustate" ]; then
   bad "não foi possível ler /api/state dos dois lados"
 else

@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"stahc/internal/crypto"
 	"stahc/internal/mesh"
 	"stahc/internal/protocol/pb"
 )
@@ -49,6 +50,7 @@ func RunChat(srv *mesh.Server, myIP string) string {
 	mux := http.NewServeMux()
 	pm := newPaneManager()
 	registerAPI(mux, srv, bus, myIP, pm)
+	registerAuth(mux)
 	registerToasts(srv, pm)
 	// WebKitGTK cacheia assets em disco (~/.cache/<shell>) e pode servir
 	// CSS/JS velho sem revalidar — no-cache força revalidação (304 barato).
@@ -75,8 +77,21 @@ func RunChat(srv *mesh.Server, myIP string) string {
 		return ""
 	}
 	base := "http://" + ln.Addr().String()
-	pm.open("contacts", base+"/contacts.html", "stahc")
-	httpSrv := &http.Server{Handler: mux}
+	// A janela de contatos abre primeiro no login; após autenticar,
+	// login.html navega para /contacts.html na mesma janela.
+	pm.open("contacts", base+"/login.html", "stahc")
+	// Token de bootstrap p/ checagens locais (stahc-verify): sessão
+	// pré-autenticada gravada em <storeDir>/ui-session (0600, root).
+	// Sem ele o verify não consegue ler /api/state após o login gate.
+	if dir, err := crypto.Dir(); err == nil {
+		if tok := newSessionToken(); tok != "" {
+			authSessions.Lock()
+			authSessions.m[tok] = time.Now().Add(30 * 24 * time.Hour)
+			authSessions.Unlock()
+			_ = os.WriteFile(filepath.Join(dir, "ui-session"), []byte(tok), 0o600)
+		}
+	}
+	httpSrv := &http.Server{Handler: authGate(mux)}
 	go func() {
 		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			fmt.Fprintf(os.Stderr, "ui web: %v\n", err)

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>stahc — Login</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #1b1f27;
+    font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0;
+    transition: opacity .45s ease;
+  }
+  body.on { opacity: 1; }
+  body.out { opacity: 0; }
+  .card {
+    width: 280px; padding: 28px 26px 22px;
+    background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 14px;
+    color: #e8ecf1;
+    box-shadow: 0 8px 30px rgba(0,0,0,.45);
+  }
+  .brand { font-size: 20px; font-weight: 600; text-align: center; margin-bottom: 4px; }
+  .sub { font-size: 12px; color: #9aa4b2; text-align: center; margin-bottom: 20px; }
+  label { display: block; font-size: 12px; color: #9aa4b2; margin: 12px 0 4px; }
+  input[type=text], input[type=password] {
+    width: 100%; box-sizing: border-box;
+    padding: 9px 10px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,.18);
+    background: rgba(0,0,0,.25); color: #e8ecf1; font-size: 14px; outline: none;
+  }
+  input:focus { border-color: #4ade80; }
+  .lembrar { display: flex; align-items: center; gap: 7px; margin-top: 14px; font-size: 13px; color: #b9c2cd; cursor: pointer; }
+  button {
+    width: 100%; margin-top: 18px; padding: 10px 0;
+    border: 0; border-radius: 8px; cursor: pointer;
+    background: #4ade80; color: #10231a;
+    font-size: 14px; font-weight: 600;
+  }
+  button:hover { background: #5fe08f; }
+  button:disabled { opacity: .6; cursor: default; }
+  #erro { min-height: 16px; margin-top: 10px; font-size: 12px; color: #ff7b72; text-align: center; }
+</style>
+</head>
+<body>
+<form class="card" id="f" autocomplete="off">
+  <div class="brand">stahc</div>
+  <div class="sub">entre para continuar</div>
+  <label for="u">usuário</label>
+  <input id="u" name="user" type="text" required autofocus>
+  <label for="p">senha</label>
+  <input id="p" name="pass" type="password" required>
+  <label class="lembrar"><input type="checkbox" id="r"> lembrar</label>
+  <button id="b" type="submit">Entrar</button>
+  <div id="erro"></div>
+</form>
+<script>
+const enter = () => {
+  document.body.classList.add('out');
+  setTimeout(() => { location.href = '/contacts.html'; }, 450);
+};
+
+// sessão já válida (cookie "lembrar") → entra direto
+fetch('/api/auth').then(r => { if (r.ok) enter(); else document.body.classList.add('on'); })
+  .catch(() => document.body.classList.add('on'));
+
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const b = document.getElementById('b');
+  const erro = document.getElementById('erro');
+  b.disabled = true; erro.textContent = '';
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user: document.getElementById('u').value,
+        pass: document.getElementById('p').value,
+        remember: document.getElementById('r').checked,
+      }),
+    });
+    if (r.ok) { enter(); return; }
+    erro.textContent = (await r.json().catch(() => ({}))).erro || 'falha no login';
+  } catch (_) {
+    erro.textContent = 'sem resposta do nó';
+  }
+  b.disabled = false;
+});
+</script>
+</body>
+</html>

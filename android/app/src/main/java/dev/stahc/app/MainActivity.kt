@@ -190,7 +190,7 @@ class MainActivity : Activity() {
 
     private fun showChat(url: String) {
         webView.visibility = View.VISIBLE
-        webView.loadUrl(url + "/contacts.html")
+        webView.loadUrl(url + "/login.html")
         statusText.text = url
     }
 

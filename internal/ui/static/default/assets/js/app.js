@@ -41,6 +41,7 @@ function getConv(key) {
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
+  if (r.status === 401) { location.href = '/login.html'; throw new Error('auth'); }
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
