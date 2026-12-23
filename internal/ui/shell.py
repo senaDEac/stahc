@@ -12,8 +12,10 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Gio", "2.0")
 gi.require_version("WebKit2", "4.1")
-from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, WebKit2  # noqa: E402
 
 api = sys.argv[1].rstrip("/")
 # compositing desativado (WEBKIT_DISABLE_COMPOSITING_MODE=1 — p.ex. VMs
@@ -366,6 +368,17 @@ def sync():
                 pass
     return True
 
+
+# ícone do app: logo embutido no binário, servido pela API local.
+# Falha silenciosa — as janelas ficam com o ícone default do tema.
+try:
+    png = urllib.request.urlopen(api + "/assets/imgs/logo-chat-3d.png", timeout=5).read()
+    stream = Gio.MemoryInputStream.new_from_data(png)
+    pixbuf = GdkPixbuf.Pixbuf.new_from_stream(stream, None)
+    if pixbuf is not None:
+        Gtk.Window.set_default_icon(pixbuf)
+except Exception:
+    pass
 
 GLib.timeout_add(400, sync)
 GLib.timeout_add(1000, save_geom)
