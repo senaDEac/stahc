@@ -380,6 +380,15 @@ body {
 
 .user-psm:hover { text-decoration: underline; }
 
+/* recado: no máx. 2 linhas; excedente corta na borda da 2ª linha */
+#me-psm-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.3;
+}
+
 /* dropdown de status — visual MSN/Windows 7 (mock menu-disponível.html) */
 .status-dd-wrapper { position: relative; margin-top: 6px; }
 
