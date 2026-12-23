@@ -9,7 +9,6 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -18,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 
 class MainActivity : Activity() {
 
@@ -46,9 +46,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         statusText = TextView(this).apply {
             text = "stahc"
@@ -57,26 +55,38 @@ class MainActivity : Activity() {
         }
         root.addView(statusText)
 
-        configScroll = ScrollView(this)
-        val configBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // Barra de botões sempre visível.
+        connectBtn = Button(this).apply {
+            text = "Conectar"
+            setOnClickListener { onConnectClick() }
+        }
+        val advancedBtn = Button(this).apply {
+            text = "Avançado"
+            textSize = 11f
+            setOnClickListener {
+                configScroll.visibility =
+                    if (configScroll.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(connectBtn)
+            addView(advancedBtn)
+        })
 
+        // Credenciais do membro (chaves WG) NUNCA aparecem por padrão:
+        // a config vem de SharedPreferences ou de
+        // <externalFilesDir>/stahc-config.json (adb push). O editor
+        // JSON só existe dentro do painel "Avançado" (nascido oculto).
+        configScroll = ScrollView(this).apply { visibility = View.GONE }
         configEdit = EditText(this).apply {
-            setText(getSharedPreferences(StahcVpnService.PREFS, MODE_PRIVATE)
-                .getString(StahcVpnService.KEY_CONFIG, EXAMPLE_CONFIG))
             minLines = 10
             textSize = 11f
             typeface = android.graphics.Typeface.MONOSPACE
             setPadding(16, 8, 16, 8)
             hint = "config JSON do nó"
         }
-        configBox.addView(configEdit)
-
-        connectBtn = Button(this).apply {
-            text = "Conectar"
-            setOnClickListener { onConnectClick() }
-        }
-        configBox.addView(connectBtn)
-        configScroll.addView(configBox)
+        configScroll.addView(configEdit)
         root.addView(configScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
@@ -102,7 +112,6 @@ class MainActivity : Activity() {
             registerReceiver(urlReceiver, filter)
         }
 
-        // Se o nó já está rodando (processo sobreviveu), mostra a UI direto.
         if (stahc.Stahc.running()) {
             statusText.text = "nó ativo — aguardando URL…"
         }
@@ -114,6 +123,17 @@ class MainActivity : Activity() {
         }
     }
 
+    // resolveConfig: prefs → arquivo externalFilesDir/stahc-config.json.
+    // O arquivo é o caminho "oficial" de provisionamento (adb push) —
+    // as chaves WG nunca passam pela tela.
+    private fun resolveConfig(): String {
+        val prefs = getSharedPreferences(StahcVpnService.PREFS, MODE_PRIVATE)
+        val fromPrefs = prefs.getString(StahcVpnService.KEY_CONFIG, "")?.trim().orEmpty()
+        if (fromPrefs.isNotEmpty()) return fromPrefs
+        val f = File(getExternalFilesDir(null), "stahc-config.json")
+        return if (f.exists()) f.readText().trim() else ""
+    }
+
     private fun onConnectClick() {
         if (stahc.Stahc.running()) {
             startService(Intent(this, StahcVpnService::class.java)
@@ -121,11 +141,16 @@ class MainActivity : Activity() {
             connectBtn.text = "Conectar"
             statusText.text = "parando…"
             webView.visibility = View.GONE
-            configScroll.visibility = View.VISIBLE
+            configScroll.visibility = View.GONE
             return
         }
 
-        val config = configEdit.text.toString().trim()
+        val config = resolveConfig()
+        if (config.isEmpty()) {
+            statusText.text = "config não encontrada — provisionar stahc-config.json"
+            configScroll.visibility = View.VISIBLE
+            return
+        }
         getSharedPreferences(StahcVpnService.PREFS, MODE_PRIVATE).edit()
             .putString(StahcVpnService.KEY_CONFIG, config).apply()
 
@@ -149,8 +174,6 @@ class MainActivity : Activity() {
     private fun startVpn() {
         statusText.text = "subindo túnel…"
         connectBtn.text = "Desconectar"
-        // watchdog: se em 15s não veio URL nem erro, algo travou —
-        // provável consentimento VPN pendente ou establish() nulo.
         webView.postDelayed({
             if (webView.visibility != View.VISIBLE && stahc.Stahc.running().not()) {
                 statusText.text = "sem resposta do túnel — verifique a autorização VPN (logcat: StahcVpn)"
@@ -161,7 +184,6 @@ class MainActivity : Activity() {
     }
 
     private fun showChat(url: String) {
-        configScroll.visibility = View.GONE
         webView.visibility = View.VISIBLE
         webView.loadUrl(url + "/contacts.html")
         statusText.text = url
@@ -175,17 +197,5 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_VPN = 1
         private const val REQ_NOTIF = 2
-        private const val EXAMPLE_CONFIG = """{
-  "name": "stahc-membro",
-  "listen": 51820,
-  "addr": "fd00:57ac::3/128",
-  "priv": "<sua-chave-privada-wg-base64>",
-  "endpoint": "<seu-ip-publico>:51820",
-  "meshPort": 7777,
-  "presenceSec": 15,
-  "peers": [
-    {"pub": "<wg-pub-do-seed>", "endpoint": "<ip-do-seed>:51820", "cidr": "fd00:57ac::2/128"}
-  ]
-}"""
     }
 }
