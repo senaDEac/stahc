@@ -11,10 +11,11 @@
     font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
     display: flex; align-items: center; justify-content: center;
     opacity: 0;
+    animation: loginIn .45s ease .05s forwards;
     transition: opacity .45s ease;
   }
-  body.on { opacity: 1; }
-  body.out { opacity: 0; }
+  @keyframes loginIn { to { opacity: 1; } }
+  body.out { opacity: 0; animation: none; }
   .card {
     width: 280px; padding: 28px 26px 22px;
     background: rgba(255,255,255,.06);
@@ -64,8 +65,8 @@ const enter = () => {
 };
 
 // sessão já válida (cookie "lembrar") → entra direto
-fetch('/api/auth').then(r => { if (r.ok) enter(); else document.body.classList.add('on'); })
-  .catch(() => document.body.classList.add('on'));
+fetch('/api/auth').then(r => { if (r.ok) enter(); })
+  .catch(() => {});
 
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault();
